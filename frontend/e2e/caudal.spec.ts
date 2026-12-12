@@ -52,7 +52,7 @@ test("a worker signs an income passport and anyone can verify it", async ({ page
   });
   const who = create.locator("select").first();
   const worker = await who
-    .locator("option", { hasText: /^Trabajador ·/ })
+    .locator("option", { hasText: /^Martín Gómez ·/ })
     .getAttribute("value");
   await who.selectOption(worker!);
   await create.locator("select").nth(1).selectOption("600000");

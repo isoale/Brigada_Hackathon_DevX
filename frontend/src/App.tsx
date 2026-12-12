@@ -56,7 +56,8 @@ import {
   pct,
   num,
   loadDevAdmin,
-  demoSampleTx,
+  demoSampleTxs,
+  demoSampleStreams,
   openSession,
   paymentKeyHash,
   type Provider,
@@ -71,7 +72,12 @@ import {
   waitUntilChain,
 } from "./caudal";
 import { pubKeyAddress, serializeAddressObj } from "@meshsdk/core";
-import { resetDemo } from "./demo";
+import {
+  DEMO_PERSON,
+  DEMO_TEAM,
+  resetDemo,
+  teamAddress,
+} from "./demo";
 import {
   decodeJoinCode,
   encodeJoinCode,
@@ -129,6 +135,13 @@ const ROLE_LABEL: Record<DemoRole, string> = {
   worker: "Trabajador",
   admin: "Admin",
 };
+
+/** A contact as people read it: in the simulated demo, the demo wallets by name. */
+function displayName(c: Contact): string {
+  if (SIM && c.name === ROLE_LABEL.worker) return DEMO_PERSON.worker;
+  if (SIM && c.name === ROLE_LABEL.employer) return DEMO_PERSON.employer;
+  return c.name;
+}
 
 const DAY_MS = 86_400_000;
 const REFRESH_MS = 5_000;
@@ -621,36 +634,24 @@ type RowState = {
   tx?: string;
 };
 
-/** Fake but well-formed test addresses for the simulated demo's sample. */
-function sampleAddress(i: number): string {
-  let x = (0x9e3779b9 ^ Math.imul(i, 2654435761)) >>> 0;
-  let hex = "";
-  for (let k = 0; k < 28; k++) {
-    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
-    hex += ((x >>> 16) & 0xff).toString(16).padStart(2, "0");
-  }
-  return serializeAddressObj(pubKeyAddress(hex), 0);
-}
+/** Size of the simulated demo company's payroll: the demo worker + DEMO_TEAM. */
+const SAMPLE_SIZE = DEMO_TEAM.length + 1;
+
+type SamplePerson = [string, string, number, string];
 
 function samplePayroll(workerAddress?: string): Payroll {
-  const people: [string, string, number][] = [
-    ["Carlos Medina", "oficial", 5],
-    ["Lucía Fernández", "oficial", 7],
-    ["Jorge Ramírez", "medio", 5],
-    ["Marta Sosa", "medio", 3],
-    ["Diego Acosta", "ayudante", 5],
-    ["Rosa Benítez", "ayudante", 3],
-    ["Pablo Ortiz", "ayudante", 2],
-    ["Hugo Ledesma", "medio", 2],
-    ["Sofía Romero", "oficial", 3],
-    ["Raúl Giménez", "ayudante", 7],
+  const people: SamplePerson[] = [
+    ...(workerAddress
+      ? [[DEMO_PERSON.worker, "oficial", 5, workerAddress] as SamplePerson]
+      : []),
+    ...DEMO_TEAM.map(([n, c, d], i): SamplePerson => [n, c, d, teamAddress(i)]),
   ];
   return {
     ...emptyPayroll(),
-    employees: people.map(([name, categoryId, days], i) => ({
+    employees: people.map(([name, categoryId, days, address], i) => ({
       id: `s${i}`,
-      name: i === 0 && workerAddress ? "Trabajador (demo)" : name,
-      address: i === 0 && workerAddress ? workerAddress : sampleAddress(i + 1),
+      name,
+      address,
       categoryId,
       days,
       att: SAMPLE_ABSENCES[i]
@@ -1303,12 +1304,12 @@ function PayrollPage({
                 onClick={() =>
                   update(
                     samplePayroll(
-                      book.find((c) => c.name === "Trabajador")?.address,
+                      book.find((c) => c.name === ROLE_LABEL.worker)?.address,
                     ),
                   )
                 }
               >
-                Cargar ejemplo: 10 empleados
+                Cargar ejemplo: {SAMPLE_SIZE} empleados
               </button>
             )}
             <input
@@ -2121,7 +2122,7 @@ function Dashboard({
   );
 
   // Names for addresses: saved contacts first, then the devnet demo wallets.
-  // Simulated demo: the employer starts with a 10-employee sample payroll,
+  // Simulated demo: the employer starts with an 11-employee sample payroll,
   // and those employees are in the agenda (Trabajadores, Crear pago).
   const [payrollTick, setPayrollTick] = useState(0);
   useEffect(() => {
@@ -2130,10 +2131,30 @@ function Dashboard({
     const worker = demoBook.find((c) => c.name === ROLE_LABEL.worker)?.address;
     if (!boss || !worker) return;
     let p = loadPayroll(boss);
-    if (!p) {
+    // A sample saved by an older demo (10 people): replace it with the current one.
+    const oldSample =
+      !!p &&
+      p.employees.length !== SAMPLE_SIZE &&
+      p.employees.length > 0 &&
+      p.employees.every((e) => e.id.startsWith("s"));
+    if (!p || oldSample) {
       p = samplePayroll(worker);
       savePayroll(boss, p);
     }
+    // The demo company and worker have names (only in this browser).
+    if (!loadProfile(boss).name) saveProfile(boss, { name: DEMO_PERSON.employer });
+    if (!loadProfile(worker).name) saveProfile(worker, { name: DEMO_PERSON.worker });
+    // What each pre-opened payment is for.
+    const metaNow = loadStreamMeta();
+    let metaNext: Record<string, StreamMeta> | null = null;
+    for (const s of demoSampleStreams())
+      if (!metaNow[s.id])
+        metaNext = saveStreamMeta(s.id, {
+          worker: s.worker,
+          concept: s.concept,
+          company: DEMO_PERSON.employer,
+        });
+    if (metaNext) setMeta(metaNext);
     const have = new Set(loadContacts().map((c) => c.address));
     let list: Contact[] | null = null;
     for (const e of p.employees)
@@ -2161,6 +2182,17 @@ function Dashboard({
     const map: Record<string, string> = {};
     for (const c of [...demoBook, ...contacts])
       map[paymentKeyHash(c.address)] = c.name;
+    // Simulated demo: the company and the worker by name, not by role.
+    if (SIM)
+      for (const c of demoBook) {
+        const who =
+          c.name === ROLE_LABEL.employer
+            ? DEMO_PERSON.employer
+            : c.name === ROLE_LABEL.worker
+              ? DEMO_PERSON.worker
+              : null;
+        if (who) map[paymentKeyHash(c.address)] = who;
+      }
     map[deployment.settings.authKeyHash] ??= "Admin";
     return map;
   }, [demoBook, contacts, deployment]);
@@ -2660,7 +2692,7 @@ function Dashboard({
   );
   useEffect(
     () => setProfile(loadProfile(session?.address)),
-    [session?.address],
+    [session?.address, payrollTick],
   );
   const roleName =
     view === "employer"
@@ -3011,8 +3043,11 @@ function Dashboard({
                   >
                     <span className="role-av">{x.label[0]}</span>
                     <span className="role-txt">
-                      <b>{x.label}</b>
+                      <b>
+                        {SIM && x.id !== "admin" ? DEMO_PERSON[x.id] : x.label}
+                      </b>
                       <small>
+                        {SIM && x.id !== "admin" ? `${x.label} · ` : ""}
                         {ROLE_INFO[x.id].sub}
                         {a ? ` · ${shortAddr(a)}` : ""}
                       </small>
@@ -3637,7 +3672,7 @@ function DemoTour({
   const opened = history.some(
     (e) =>
       e.kind === "create" &&
-      e.tx !== demoSampleTx() &&
+      !demoSampleTxs().includes(e.tx) &&
       paymentKeyHash(e.sender) === emp &&
       paymentKeyHash(e.recipient) === wrk,
   );
@@ -3848,7 +3883,7 @@ function People({
               <Icon name="user" />
             </span>
             <div>
-              <b>{c.name}</b>
+              <b>{displayName(c)}</b>
               <small className="muted">{shortAddr(c.address)}</small>
             </div>
             {isVerified(c.address) ? (
@@ -4138,7 +4173,7 @@ function EnterDemo({ onEnter }: { onEnter: (a: Access) => void }) {
       "employer",
       "play",
       "Empresa",
-      "Tiene ADA de prueba y una nómina de 10 empleados. Empezá por acá.",
+      `Tiene ADA de prueba y una nómina de ${SAMPLE_SIZE} empleados. Empezá por acá.`,
     ],
     [
       "worker",
@@ -4640,7 +4675,7 @@ function CreateStream({
             )}
             {book.map((c) => (
               <option key={c.address} value={c.address}>
-                {c.name} · {shortAddr(c.address)}
+                {displayName(c)} · {shortAddr(c.address)}
               </option>
             ))}
             <option value="other">+ Agregar trabajador nuevo…</option>
