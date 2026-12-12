@@ -1,3 +1,5 @@
+@import "@fontsource-variable/manrope";
+
 /* ==========================================================================
    Caudal · sistema visual
    Negro + neón (como caudal-app), con variante clara. Todos los pares
@@ -4056,58 +4058,6 @@ html.no-reveal [data-word] {
   transform: scaleX(1);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .hero-enter {
-    opacity: 0;
-    filter: blur(6px);
-    transform: translateY(18px);
-    animation: hero-enter 900ms var(--ease) both;
-    animation-delay: calc(var(--enter-delay, 0) * 90ms);
-  }
-
-  .hero-enter-card {
-    opacity: 0;
-    filter: blur(8px);
-    transform: translateY(26px) scale(0.975);
-    animation: hero-enter-card 1100ms var(--ease) 160ms both;
-  }
-
-  .hero-enter.hero-enter-no-blur {
-    filter: none;
-  }
-
-  [data-enter-delay="0"] {
-    --enter-delay: 0;
-  }
-  [data-enter-delay="1"] {
-    --enter-delay: 1;
-  }
-  [data-enter-delay="2"] {
-    --enter-delay: 2;
-  }
-  [data-enter-delay="3"] {
-    --enter-delay: 3;
-  }
-  [data-enter-delay="4"] {
-    --enter-delay: 4;
-  }
-}
-
-@keyframes hero-enter {
-  to {
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
-}
-
-@keyframes hero-enter-card {
-  to {
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
-}
 
 /* Tilt 3D del hero */
 .tilt-scene {
@@ -4189,9 +4139,7 @@ html.is-locked {
     transform: none;
   }
   html.has-js [data-reveal],
-  html.has-js [data-word],
-  .hero-enter,
-  .hero-enter-card {
+  html.has-js [data-word] {
     opacity: 1;
     transform: none;
     filter: none;

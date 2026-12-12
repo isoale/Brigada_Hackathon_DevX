@@ -1,12 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import "@fontsource-variable/manrope";
-
 import { App, ErrorBoundary } from "./App";
 import { SIM, setupDemo } from "./caudal";
 import { initTheme } from "./theme";
-import "./styles.css";
 
 // `has-js` habilita las animaciones de entrada; sin JS el contenido se lee
 // igual. El tema se aplica antes de pintar (también hay un script en el HTML).

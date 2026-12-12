@@ -559,16 +559,16 @@ export function Landing({
           <FlowField />
           <div className="lhero">
             <div className="hero-copy">
-              <p className="eyebrow hero-enter" data-enter-delay="0">
+              <p className="eyebrow">
                 {t.eyebrow}
               </p>
-              <h1 className="hero-enter hero-enter-no-blur" data-enter-delay="1">
+              <h1>
                 {t.h1}
               </h1>
-              <p className="lead hero-enter" data-enter-delay="2">
+              <p className="lead">
                 {t.lead}
               </p>
-              <div className="hero-enter" data-enter-delay="3">
+              <div>
                 {ctas(true)}
               </div>
               <p className="small">
@@ -580,7 +580,7 @@ export function Landing({
             </div>
 
             <div className="hero-card">
-              <div className="hero-enter-card">
+              <div>
                 <TiltCard className="lcard neon-frame hud-corners">
                   <div aria-live="polite">
                     {featured ? (
