@@ -2,7 +2,6 @@
 import { CaudalLogo } from "../CaudalLogo";
 import CursorGlow from "./CursorGlow.astro";
 import FlowField from "./FlowField.astro";
-import { LandingLive } from "./LandingLive";
 import ScrollProgress from "./ScrollProgress.astro";
 import { landingCopy, type Lang } from "../../landing-copy";
 import {
@@ -83,7 +82,18 @@ const faqs = [
 ];
 ---
 
-<div class="landing">
+<div
+  class="landing"
+  data-live
+  data-lang={lang}
+  data-sim={sim ? "1" : "0"}
+  data-demo-on-demand={demoOnDemand ? "1" : "0"}
+  data-network={NETWORK}
+  data-net-human={NET_HUMAN}
+  data-net-pretty={NET_PRETTY}
+  data-explorer={explorer ?? ""}
+  data-app-href={appHref}
+>
   <ScrollProgress />
   <CursorGlow />
   <a class="skip" href="#main">{t.skip}</a>
@@ -175,17 +185,32 @@ const faqs = [
         </div>
 
         <div class="hero-card">
-          <LandingLive
-            client:idle
-            lang={lang}
-            sim={sim}
-            demoOnDemand={demoOnDemand}
-            network={NETWORK}
-            netHuman={NET_HUMAN}
-            netPretty={NET_PRETTY}
-            explorer={explorer}
-            appHref={appHref}
-          />
+          <div class="tilt-scene" data-tilt-scene>
+            <div class="tilt-card lcard neon-frame hud-corners" data-tilt-card>
+              <div class="tilt-glare" aria-hidden="true"></div>
+              <div class="tilt-clip" aria-hidden="true"><div class="scanline"></div></div>
+              <div class="tilt-layer" data-depth="12">
+                <div data-live-card aria-live="polite">
+                  <div class="lc-skeleton" aria-busy="true">
+                    <div class="lcard-head">
+                      <div class="lc-skeleton-head">
+                        <span class="skel skel-title"></span>
+                        <span class="skel skel-sub"></span>
+                      </div>
+                      <span class="skel skel-chip"></span>
+                    </div>
+                    <span class="skel skel-label"></span>
+                    <span class="skel skel-amount"></span>
+                    <span class="skel skel-note"></span>
+                    <span class="skel skel-signal"></span>
+                    <span class="skel skel-bar"></span>
+                    <span class="skel skel-row"></span>
+                    <p class="small muted lc-skeleton-note">{t.loading}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -366,9 +391,6 @@ const faqs = [
 </div>
 
 <style is:inline>
-  astro-island {
-    display: contents;
-  }
   .theme-toggle .moon {
     display: none;
   }
@@ -526,4 +548,98 @@ const faqs = [
       (window as unknown as { cardano?: Record<string, unknown> }).cardano,
     );
   }
+
+  // Inclinación de la tarjeta del hero (el contenido lo pinta landing-live).
+  const tiltScene = document.querySelector<HTMLElement>("[data-tilt-scene]");
+  const tiltCard = document.querySelector<HTMLElement>("[data-tilt-card]");
+  if (tiltScene && tiltCard) {
+    const fine = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const MAX_TILT = 8;
+    const clamp = (value: number) => Math.min(0.5, Math.max(-0.5, value));
+    let targetX = 0;
+    let targetY = 0;
+    let currentX = 0;
+    let currentY = 0;
+    let frameId = 0;
+    let listening = false;
+
+    const apply = () => {
+      const tiltX = -currentY * 2 * MAX_TILT;
+      const tiltY = currentX * 2 * MAX_TILT;
+      tiltCard.style.transform = `rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg)`;
+      tiltCard.style.setProperty("--mx", (-currentX * 2).toFixed(3));
+      tiltCard.style.setProperty("--my", (-currentY * 2).toFixed(3));
+    };
+    const tick = () => {
+      currentX += (targetX - currentX) * 0.14;
+      currentY += (targetY - currentY) * 0.14;
+      const settled =
+        Math.abs(targetX - currentX) < 0.0005 &&
+        Math.abs(targetY - currentY) < 0.0005;
+      if (settled) {
+        currentX = targetX;
+        currentY = targetY;
+      }
+      apply();
+      frameId = settled ? 0 : window.requestAnimationFrame(tick);
+    };
+    const schedule = () => {
+      if (!frameId) frameId = window.requestAnimationFrame(tick);
+    };
+    const onMove = (event: PointerEvent) => {
+      const rect = tiltScene.getBoundingClientRect();
+      const relativeX = (event.clientX - rect.left) / rect.width;
+      const relativeY = (event.clientY - rect.top) / rect.height;
+      targetX = clamp(relativeX - 0.5);
+      targetY = clamp(relativeY - 0.5);
+      tiltCard.style.setProperty("--gx", `${(relativeX * 100).toFixed(2)}%`);
+      tiltCard.style.setProperty("--gy", `${(relativeY * 100).toFixed(2)}%`);
+      schedule();
+    };
+    const onLeave = () => {
+      targetX = 0;
+      targetY = 0;
+      schedule();
+    };
+    const reset = () => {
+      window.cancelAnimationFrame(frameId);
+      frameId = 0;
+      targetX = 0;
+      targetY = 0;
+      currentX = 0;
+      currentY = 0;
+      tiltCard.style.removeProperty("transform");
+      tiltCard.style.removeProperty("--mx");
+      tiltCard.style.removeProperty("--my");
+      tiltCard.style.removeProperty("--gx");
+      tiltCard.style.removeProperty("--gy");
+    };
+    const enable = () => {
+      if (listening) return;
+      listening = true;
+      tiltScene.addEventListener("pointermove", onMove);
+      tiltScene.addEventListener("pointerleave", onLeave);
+      window.addEventListener("blur", reset);
+    };
+    const disable = () => {
+      if (!listening) return;
+      listening = false;
+      tiltScene.removeEventListener("pointermove", onMove);
+      tiltScene.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("blur", reset);
+      reset();
+    };
+    const sync = () => {
+      if (fine.matches && !reduced.matches) enable();
+      else disable();
+    };
+    fine.addEventListener("change", sync);
+    reduced.addEventListener("change", sync);
+    sync();
+  }
+</script>
+
+<script>
+  import "../../entrypoints/landing-live";
 </script>

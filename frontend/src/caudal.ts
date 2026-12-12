@@ -48,10 +48,13 @@ export type { NetworkName } from "./network-env";
  * It switches itself off once deployments/preprod.json is committed. The
  * `?demo` query still turns it on demand, for visitors with no wallet.
  */
+const hasLocation = typeof location !== "undefined";
+
 export const SIM =
   SIM_BASE ||
   (TARGET === "preprod" &&
     DEMO_ON_DEMAND_BASE &&
+    hasLocation &&
     new URLSearchParams(location.search).has("demo"));
 
 /** The real app is on a public network; the demo can be opened beside it. */
@@ -80,7 +83,11 @@ export function loadDeployment(): CaudalDeployment | null {
   return deploymentFor(NETWORK);
 }
 
-const KOIOS_PROXY = `${location.origin}/koios/preprod`;
+const origin = () =>
+  typeof location === "undefined" ? "" : location.origin;
+
+/** Same-origin proxy to Koios (vercel.json, astro.config.ts). */
+const koiosProxy = () => `${origin()}/koios/preprod`;
 
 export type Provider = YaciProvider | BlockfrostProvider | KoiosProvider;
 
@@ -90,10 +97,10 @@ export function createProvider(): Provider {
     return sim.chain as unknown as Provider;
   }
   if (NETWORK === "devnet") {
-    // Proxied by the Vite dev server (see vite.config.ts).
+    // Proxied by the Astro dev server (see astro.config.ts).
     return new YaciProvider(
-      `${location.origin}/devnet-api/api/v1/`,
-      `${location.origin}/devnet-admin`,
+      `${origin()}/devnet-api/api/v1/`,
+      `${origin()}/devnet-admin`,
     );
   }
   // Blockfrost if a project id is configured; otherwise Koios, which needs
@@ -101,9 +108,9 @@ export function createProvider(): Provider {
   const projectId = import.meta.env.VITE_BLOCKFROST_PROJECT_ID;
   if (projectId) return new BlockfrostProvider(projectId);
   const token = import.meta.env.VITE_KOIOS_TOKEN;
-  // Through this site's own /koios proxy (vercel.json, vite.config.ts):
+  // Through this site's own /koios proxy (vercel.json, astro.config.ts):
   // Koios's POST responses carry no CORS header.
-  return new KoiosChain("preprod", token || undefined, KOIOS_PROXY);
+  return new KoiosChain("preprod", token || undefined, koiosProxy());
 }
 
 /** What `StreamHistory` reads from: the provider, or Koios's adapter. */
@@ -112,7 +119,7 @@ export function historySource(provider: Provider): {
 } {
   if (provider instanceof KoiosProvider)
     return new KoiosHistorySource(
-      KOIOS_PROXY,
+      koiosProxy(),
       import.meta.env.VITE_KOIOS_TOKEN || undefined,
     );
   return provider;
@@ -197,7 +204,7 @@ export function ensureDemoMnemonic(role: DemoRole): string[] {
 }
 
 /**
- * Local devnet only: the admin key comes from the Vite dev server, which reads
+ * Local devnet only: the admin key comes from the Astro dev server, which reads
  * off-chain/.env.local (see vite.config.ts). It is never typed into the page.
  */
 export async function loadDevAdmin(): Promise<string[] | null> {

@@ -1,5 +1,6 @@
 // @ts-check
 import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,17 +11,8 @@ import { nodePolyfills } from "vite-plugin-node-polyfills";
 import wasm from "vite-plugin-wasm";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
+const require = createRequire(import.meta.url);
 
-// The app imports the off-chain library straight from ../off-chain/src, so the
-// browser runs exactly the transaction code the CLI and tests use. `dedupe`
-// makes those files share this package's single copy of Mesh.
-//
-// On a local devnet the browser talks to Yaci DevKit through this dev server
-// (/devnet-api → indexer, /devnet-admin → faucet), which avoids CORS.
-// Local devnet only: hands the devnet admin key (off-chain/.env.local) to the
-// app on this machine, so nobody ever pastes a seed phrase into the page.
-// Dev server only (never in a build), loopback only, and only while ../.env
-// points at a local devnet (INDEXER_URL set).
 function readEnv(path: string): Record<string, string> {
   if (!existsSync(path)) return {};
   const entries: [string, string][] = [];
@@ -36,6 +28,15 @@ function readEnv(path: string): Record<string, string> {
   return Object.fromEntries(entries);
 }
 
+// The app imports the off-chain library straight from ../off-chain/src, so the
+// browser runs exactly the transaction code the CLI and tests use.
+//
+// On a local devnet the browser talks to Yaci DevKit through this dev server
+// (/devnet-api → indexer, /devnet-admin → faucet), which avoids CORS.
+// Local devnet only: hands the devnet admin key (off-chain/.env.local) to the
+// app on this machine, so nobody ever pastes a seed phrase into the page.
+// Dev server only (never in a build), loopback only, and only while ../.env
+// points at a local devnet (INDEXER_URL set).
 function devnetAdmin(): Plugin {
   return {
     name: "caudal-devnet-admin",
@@ -113,8 +114,14 @@ export default defineConfig({
     plugins: [
       devnetAdmin(),
       wasm(), // es2022 target: top-level await is native, no plugin needed
+      // @meshsdk/core asume globals de Node en el bundle del navegador. Las
+      // islas de la app se importan dinámicamente y nunca pasan por el SSR,
+      // así que estos polyfills solo afectan al cliente.
+      // `protocolImports: false` deja `node:util`/`node:crypto` nativos para
+      // el SSR de Astro; solo se alían los imports bare en el cliente.
       nodePolyfills({
         include: ["buffer", "crypto", "stream", "util", "process"],
+        protocolImports: false,
       }),
     ],
     resolve: {
