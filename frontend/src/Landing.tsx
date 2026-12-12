@@ -677,9 +677,11 @@ export function Landing({
         <span className={`netbadge net-${SIM ? "demo" : NETWORK}`}>
           {NET_LABEL}
         </span>
-        <a href="#como">{t.navHow}</a>
-        <a href="#seguridad">{t.navSec}</a>
-        <a href="#preguntas">{t.navFaq}</a>
+        <div className="lnav-links">
+          <a href="#como">{t.navHow}</a>
+          <a href="#seguridad">{t.navSec}</a>
+          <a href="#preguntas">{t.navFaq}</a>
+        </div>
         <div className="lang-switch" role="group" aria-label={t.langLabel}>
           {(["es", "en"] as Lang[]).map((l) => (
             <button

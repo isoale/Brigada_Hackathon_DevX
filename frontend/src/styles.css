@@ -3377,6 +3377,7 @@ a.brand {
 }
 
 .landing {
+  --gutter: clamp(20px, 5vw, 64px);
   min-height: 100vh;
   background: transparent;
 }
@@ -3388,7 +3389,7 @@ a.brand {
 .landing main {
   max-width: 1152px;
   margin: 0 auto;
-  padding: 0 clamp(20px, 5vw, 64px) 40px;
+  padding: 0 var(--gutter) 40px;
 }
 
 .lnav {
@@ -3396,8 +3397,8 @@ a.brand {
   top: 16px;
   z-index: 40;
   margin: 16px auto 0;
-  width: fit-content;
-  max-width: calc(100% - 24px);
+  width: calc(100% - 2 * var(--gutter));
+  max-width: calc(1152px - 2 * var(--gutter));
   display: flex;
   align-items: center;
   gap: 14px;
@@ -3406,6 +3407,13 @@ a.brand {
   border-radius: 999px;
   background: var(--glass);
   backdrop-filter: blur(16px);
+}
+
+.lnav-links {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-inline: auto;
 }
 
 .lnav a:not(.btn-primary) {
@@ -4448,8 +4456,11 @@ html.is-locked {
   .lnav {
     gap: 10px;
   }
-  .lnav a:not(.lnav-brand):not(.lnav-cta) {
+  .lnav-links {
     display: none;
+  }
+  .lnav .lang-switch {
+    margin-left: auto;
   }
   .landing .lctas a {
     width: 100%;
@@ -4575,6 +4586,9 @@ html.is-locked {
   .ep-steps {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 640px) {
   .lnav .lnav-cta {
     display: none;
   }
