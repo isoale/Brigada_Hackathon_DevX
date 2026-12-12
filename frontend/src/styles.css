@@ -3657,6 +3657,111 @@ html[data-theme="light"] .lhero h1 {
   margin: 10px 0 0;
 }
 
+/* Carga: bloque del tamaño del pago real (evita saltos de layout). */
+.lc-skeleton {
+  display: flex;
+  flex-direction: column;
+  min-height: 424px;
+}
+
+.lc-skeleton-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.lc-skeleton-note {
+  margin: auto 0 0;
+  padding-top: 12px;
+}
+
+.skel {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface-3);
+}
+
+.skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--inset-top-strong), transparent);
+  transform: translateX(-100%);
+  animation: skel-shine 1.6s var(--ease) infinite;
+}
+
+@keyframes skel-shine {
+  0% {
+    transform: translateX(-100%);
+  }
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skel-title {
+  width: 56%;
+  height: 14px;
+}
+
+.skel-sub {
+  width: 72%;
+  height: 10px;
+}
+
+.skel-chip {
+  width: 72px;
+  height: 22px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.skel-label {
+  width: 30%;
+  height: 10px;
+  margin-top: 16px;
+}
+
+.skel-amount {
+  width: 58%;
+  height: 44px;
+  margin-top: 8px;
+}
+
+.skel-note {
+  width: 62%;
+  height: 10px;
+  margin-top: 10px;
+}
+
+.skel-signal {
+  height: 40px;
+  margin-top: 16px;
+}
+
+.skel-bar {
+  height: 8px;
+  margin-top: 20px;
+}
+
+.skel-row {
+  height: 64px;
+  margin-top: 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skel::after {
+    display: none;
+  }
+}
+
 .lcard-x {
   margin: 10px 0 0;
 }

@@ -1,4 +1,11 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { CaudalLogo } from "./components/CaudalLogo";
 import { CursorGlow } from "./components/CursorGlow";
@@ -47,6 +54,97 @@ type Live = {
 
 const isAda = (s: Stream) =>
   s.datum.assetPolicy === "" && s.datum.assetName === "";
+
+// La última foto de la cadena se guarda por pestaña: al volver a la landing la
+// tarjeta aparece al instante y se revalida en segundo plano. Solo datos de
+// lectura; nunca claves ni sesión.
+const CACHE_TTL_MS = 10 * 60_000;
+const cacheKey = () => `caudal.landing.${NETWORK}`;
+
+type CachedLive = {
+  at: number;
+  streams: Array<{
+    id: string;
+    total: string;
+    withdrawn: string;
+    start: number;
+    end: number;
+    assetPolicy: string;
+    assetName: string;
+  }>;
+  paused: boolean;
+  feeBps: number;
+  pending: Live["pending"];
+  paidToWorkers: string | null;
+  created: number | null;
+  scriptAddress: string;
+};
+
+function readLiveCache(): { live: Live; at: number } | null {
+  if (SIM) return null;
+  try {
+    const raw = sessionStorage.getItem(cacheKey());
+    if (!raw) return null;
+    const cached = JSON.parse(raw) as CachedLive;
+    if (!cached.at || cached.at < Date.now() - CACHE_TTL_MS) return null;
+    if (!cached.scriptAddress) return null;
+    return {
+      at: cached.at,
+      live: {
+        streams: cached.streams.map(
+          (stream) =>
+            ({
+              id: stream.id,
+              datum: {
+                total: BigInt(stream.total),
+                withdrawn: BigInt(stream.withdrawn),
+                start: stream.start,
+                end: stream.end,
+                assetPolicy: stream.assetPolicy,
+                assetName: stream.assetName,
+              },
+            }) as unknown as Stream,
+        ),
+        paused: cached.paused,
+        feeBps: cached.feeBps,
+        pending: cached.pending,
+        paidToWorkers:
+          cached.paidToWorkers === null ? null : BigInt(cached.paidToWorkers),
+        created: cached.created,
+        scriptAddress: cached.scriptAddress,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeLiveCache(live: Live): void {
+  if (SIM) return;
+  try {
+    const payload: CachedLive = {
+      at: Date.now(),
+      streams: live.streams.map((stream) => ({
+        id: stream.id,
+        total: stream.datum.total.toString(),
+        withdrawn: stream.datum.withdrawn.toString(),
+        start: stream.datum.start,
+        end: stream.datum.end,
+        assetPolicy: stream.datum.assetPolicy,
+        assetName: stream.datum.assetName,
+      })),
+      paused: live.paused,
+      feeBps: live.feeBps,
+      pending: live.pending,
+      paidToWorkers: live.paidToWorkers?.toString() ?? null,
+      created: live.created,
+      scriptAddress: live.scriptAddress,
+    };
+    sessionStorage.setItem(cacheKey(), JSON.stringify(payload));
+  } catch {
+    // storage blocked: sigue funcionando sin cache
+  }
+}
 
 const EXPLORER: string | null =
   (NETWORK as string) === "preprod" ? "https://preprod.cardanoscan.io" : null;
@@ -344,15 +442,28 @@ export function Landing({
 }) {
   const [lang, setLang] = useLang();
   const t: Texts = TX[lang];
-  const [live, setLive] = useState<Live | null>(null);
+  const cached = useMemo(() => {
+    if (!provider) return null;
+    const hit = readLiveCache();
+    const expected = deployment?.derived?.streamAddress;
+    if (hit && expected && hit.live.scriptAddress !== expected) return null;
+    return hit;
+  }, [provider, deployment]);
+  const [live, setLive] = useState<Live | null>(cached?.live ?? null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(cached?.at ?? null);
+  const gotFresh = useRef(false);
   const [now, setNow] = useState(Date.now());
   const [reloadTick, setReloadTick] = useState(0);
   const retry = useCallback(() => setReloadTick((n) => n + 1), []);
   const pageRef = useRef<HTMLDivElement>(null);
   useLandingMotion(pageRef);
+
+  useEffect(() => {
+    if (!live || !gotFresh.current) return;
+    writeLiveCache(live);
+  }, [live]);
 
   // Without a deployment (e.g. preprod not launched yet) the page still
   // explains the product; only the live figures are missing.
@@ -367,6 +478,46 @@ export function Landing({
     if (!provider || !deployment) return;
     let stop = false;
     let history: StreamHistory | null = null;
+    let historyBusy = false;
+    let historyAt = 0;
+    let streamCount = 0;
+    const HISTORY_EVERY_MS = 60_000;
+
+    // El historial completo recorre transacciones una por una y puede tardar
+    // varios segundos. La tarjeta en vivo no depende de él: se pide aparte y
+    // actualiza solo los totales cuando llega.
+    const loadHistory = () => {
+      if (!history || historyBusy) return;
+      historyBusy = true;
+      const counted = streamCount;
+      withTimeout(history.refresh(), 15_000)
+        .then((events) => {
+          if (stop) return;
+          const full = summarize(events, () => "");
+          // El historial puede venir parcial: si cuenta menos pagos creados
+          // que streams abiertos ahora, no se muestran cifras de historia.
+          const acct = full && full.created >= counted ? full : null;
+          if (acct) {
+            setLive((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    paidToWorkers: acct.paidToWorkers,
+                    created: acct.created,
+                  }
+                : prev,
+            );
+          }
+          historyAt = Date.now();
+        })
+        .catch(() => {
+          // Sin historial, el resto de la landing sigue mostrándose igual.
+        })
+        .finally(() => {
+          historyBusy = false;
+        });
+    };
+
     const load = async () => {
       setLoading(true);
       try {
@@ -387,32 +538,26 @@ export function Landing({
         });
         // A public indexer can hang without answering: give up after 20 s so
         // the page shows the error and "Retry" instead of loading forever.
-        const [streams, settings, events] = await withTimeout(
-          Promise.all([
-            contract.listStreams(),
-            contract.settings(),
-            // History is optional: if it is slow, show the rest without it.
-            withTimeout(history.refresh(), 15_000).catch(() => null),
-          ]),
+        const [streams, settings] = await withTimeout(
+          Promise.all([contract.listStreams(), contract.settings()]),
           20_000,
         );
-        const full = events ? summarize(events, () => "") : null;
-        // The history comes from a public indexer and can come back partial.
-        // If it counts fewer payments ever created than are open right now,
-        // it is incomplete: show no history figures rather than wrong ones.
-        const acct = full && full.created >= streams.length ? full : null;
-        if (!stop) {
-          setLive({
-            streams,
-            paused: settings.paused,
-            feeBps: settings.feeBps,
-            pending: settings.pending,
-            paidToWorkers: acct ? acct.paidToWorkers : null,
-            created: acct ? acct.created : null,
-            scriptAddress: contract.scriptAddress,
-          });
-          setError(null);
-          setUpdatedAt(Date.now());
+        if (stop) return;
+        streamCount = streams.length;
+        setLive((prev) => ({
+          streams,
+          paused: settings.paused,
+          feeBps: settings.feeBps,
+          pending: settings.pending,
+          paidToWorkers: prev?.paidToWorkers ?? null,
+          created: prev?.created ?? null,
+          scriptAddress: contract.scriptAddress,
+        }));
+        gotFresh.current = true;
+        setError(null);
+        setUpdatedAt(Date.now());
+        if (!historyBusy && Date.now() - historyAt > HISTORY_EVERY_MS) {
+          loadHistory();
         }
       } catch (e) {
         if (!stop) setError(e instanceof Error ? e.message : String(e));
@@ -592,10 +737,7 @@ export function Landing({
                         explorer={explorerHref}
                       />
                     ) : status === "loading" ? (
-                      <div className="lstate">
-                        <span className="spinner" aria-hidden="true" />
-                        <b>{t.loading}</b>
-                      </div>
+                      <LiveSkeleton label={t.loading} />
                     ) : status === "error" ? (
                       <div className="lstate lstate-err">
                         <b>{t.errTitle}</b>
@@ -907,6 +1049,28 @@ export function Landing({
           </span>
         </div>
       </footer>
+    </div>
+  );
+}
+
+/** Carga de la tarjeta en vivo: mismo alto que el pago real, sin salto. */
+function LiveSkeleton({ label }: { label: string }) {
+  return (
+    <div className="lc-skeleton" aria-busy="true">
+      <div className="lcard-head">
+        <div className="lc-skeleton-head">
+          <span className="skel skel-title" />
+          <span className="skel skel-sub" />
+        </div>
+        <span className="skel skel-chip" />
+      </div>
+      <span className="skel skel-label" />
+      <span className="skel skel-amount" />
+      <span className="skel skel-note" />
+      <span className="skel skel-signal" />
+      <span className="skel skel-bar" />
+      <span className="skel skel-row" />
+      <p className="small muted lc-skeleton-note">{label}</p>
     </div>
   );
 }
