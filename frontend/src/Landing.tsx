@@ -203,6 +203,7 @@ const TX = {
     claimed: "Cobrado",
     readOnly: "Solo lectura",
     readOnlyTitle: "Esta tarjeta solo muestra datos",
+    claimMock: "Cobrar",
     footSim: "Pago de ejemplo de la demo: una simulación local del contrato que no publica transacciones.",
     footReal:
       "Pago real, leído de la cadena ahora mismo. Esta página solo mira: no firma ni mueve fondos.",
@@ -335,6 +336,7 @@ const TX = {
     claimed: "Claimed",
     readOnly: "Read only",
     readOnlyTitle: "This card only shows data",
+    claimMock: "Claim",
     footSim: "Sample payment from the demo: a local simulation of the contract that publishes no transactions.",
     footReal:
       "A real payment, read from the chain right now. This page only looks: it signs nothing and moves no funds.",
@@ -1167,8 +1169,8 @@ function FeaturedStream({
           <div className="small muted">{t.claimed}</div>
           <b>{formatAda(d.withdrawn, 4)} ADA</b>
         </div>
-        <span className="lreadonly" title={t.readOnlyTitle}>
-          {t.readOnly}
+        <span className="lclaim-fake" aria-hidden="true">
+          {t.claimMock}
         </span>
       </div>
       {explorer && (

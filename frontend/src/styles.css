@@ -3796,6 +3796,25 @@ html[data-theme="light"] .lhero h1 {
   margin: 10px 0 0;
 }
 
+/* Botón de cobrar simulado: estético, no clickeable. */
+.lclaim-fake {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 16px;
+  border-radius: 12px;
+  background: var(--money);
+  color: var(--on-money);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--money) 30%, transparent),
+    0 0 28px -10px var(--glow-money);
+  pointer-events: none;
+  user-select: none;
+}
+
 .lstatus {
   display: flex;
   justify-content: space-between;
