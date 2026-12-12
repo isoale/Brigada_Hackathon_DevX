@@ -685,19 +685,28 @@ export function Landing({
           <a href="#preguntas">{t.navFaq}</a>
         </div>
         <div className="lnav-end">
-          <div className="lang-switch" role="group" aria-label={t.langLabel}>
-            {(["es", "en"] as Lang[]).map((l) => (
-              <button
-                key={l}
-                type="button"
-                className={`lang-switch-item ${lang === l ? "is-active" : ""}`}
-                aria-pressed={lang === l}
-                onClick={() => setLang(l)}
-              >
-                {l.toUpperCase()}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            className="lang-switch"
+            role="switch"
+            aria-checked={lang === "en"}
+            aria-label={t.langLabel}
+            title={t.langLabel}
+            onClick={() => setLang(lang === "es" ? "en" : "es")}
+          >
+            <span
+              className={`lang-switch-item ${lang === "es" ? "is-active" : ""}`}
+              aria-hidden="true"
+            >
+              ES
+            </span>
+            <span
+              className={`lang-switch-item ${lang === "en" ? "is-active" : ""}`}
+              aria-hidden="true"
+            >
+              EN
+            </span>
+          </button>
           <ThemeToggle label={t.themeToggle} />
           <a href="#/app" className="btn-primary lnav-cta">
             {t.navCta}
