@@ -1,5 +1,8 @@
 import { useMemo, useState } from "react";
 
+import { CaudalLogo } from "./components/CaudalLogo";
+import { ThemeToggle } from "./components/ThemeToggle";
+
 import {
   buildPassport,
   CaudalContract,
@@ -246,11 +249,11 @@ export function PassportVerifier({
   const mark = (good: boolean) => (good ? "✓" : "✗");
 
   return (
-    <div className="enter-wrap light">
+    <div className="enter-wrap">
       <main className="enter enter-public passport-page">
         <header className="ep-top">
           <a className="logo" href="#top" title="Qué es Caudal">
-            Caudal
+            <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span className={`netpill net-${SIM ? "demo" : NETWORK}`}>
             <i />{" "}
@@ -262,6 +265,7 @@ export function PassportVerifier({
               </>
             )}
           </span>
+          <ThemeToggle label="Cambiar entre modo claro y oscuro" />
         </header>
         <section className="panel join-card">
           <span className="ep-kicker">Verificar</span>

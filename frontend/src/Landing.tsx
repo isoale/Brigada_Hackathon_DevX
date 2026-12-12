@@ -1,4 +1,12 @@
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+
+import { CaudalLogo } from "./components/CaudalLogo";
+import { CursorGlow } from "./components/CursorGlow";
+import { FlowField } from "./components/FlowField";
+import { ScrollProgress } from "./components/ScrollProgress";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { TiltCard } from "./components/TiltCard";
+import { useLandingMotion } from "./components/useLandingMotion";
 
 import {
   accrued,
@@ -63,6 +71,9 @@ const TX = {
     eyebrow: "Sueldos que fluyen por segundo, sobre Cardano",
     h1: "El sueldo se suelta segundo a segundo.",
     lead: "La empresa deposita el sueldo una sola vez y se libera solo, segundo a segundo. El trabajador ve cuánto ganó y lo cobra cuando quiere, sin esperar a fin de mes. Si la empresa cancela, el trabajador se queda con lo trabajado y el resto vuelve.",
+    tagline:
+      "El dinero no espera al día 30: se libera mientras trabajás, segundo a segundo.",
+    themeToggle: "Cambiar entre modo claro y oscuro",
     ctaReal: `Abrir la app en ${NET_HUMAN}`,
     ctaRealNote: "Con tu wallet (Lace o Eternl), en la red de prueba",
     ctaDemo: "Probar la demo",
@@ -192,6 +203,9 @@ const TX = {
     eyebrow: "Salaries that flow by the second, on Cardano",
     h1: "Pay that flows second by second.",
     lead: "The employer deposits the salary once and it is released on its own, every second. The worker sees what they have earned and withdraws it whenever they want, without waiting for payday. If the employer cancels, the worker keeps what they worked for and the rest goes back.",
+    tagline:
+      "Money does not wait for payday: it unlocks while you work, second by second.",
+    themeToggle: "Toggle light or dark theme",
     ctaReal: `Open the app on ${NET_HUMAN}`,
     ctaRealNote: "With your wallet (Lace or Eternl), on the test network",
     ctaDemo: "Try the demo",
@@ -337,6 +351,8 @@ export function Landing({
   const [now, setNow] = useState(Date.now());
   const [reloadTick, setReloadTick] = useState(0);
   const retry = useCallback(() => setReloadTick((n) => n + 1), []);
+  const pageRef = useRef<HTMLDivElement>(null);
+  useLandingMotion(pageRef);
 
   // Without a deployment (e.g. preprod not launched yet) the page still
   // explains the product; only the live figures are missing.
@@ -500,13 +516,18 @@ export function Landing({
   );
 
   return (
-    <div className="landing light">
+    <div className="landing" ref={pageRef}>
+      <ScrollProgress />
+      <CursorGlow />
       <a className="skip" href="#main">
         {t.skip}
       </a>
-      <nav className="lnav">
+      <nav className="lnav neon-pill">
         <a href="#top" className="lnav-brand">
-          <span className="dot dot-live" /> Caudal
+          <CaudalLogo
+            markClassName="brand-mark"
+            wordmarkClassName="lnav-brand-word"
+          />
         </a>
         <span className={`netbadge net-${SIM ? "demo" : NETWORK}`}>
           {NET_LABEL}
@@ -514,11 +535,12 @@ export function Landing({
         <a href="#como">{t.navHow}</a>
         <a href="#seguridad">{t.navSec}</a>
         <a href="#preguntas">{t.navFaq}</a>
-        <div className="langsw" role="group" aria-label={t.langLabel}>
+        <div className="lang-switch" role="group" aria-label={t.langLabel}>
           {(["es", "en"] as Lang[]).map((l) => (
             <button
               key={l}
-              className={lang === l ? "on" : ""}
+              type="button"
+              className={`lang-switch-item ${lang === l ? "is-active" : ""}`}
               aria-pressed={lang === l}
               onClick={() => setLang(l)}
             >
@@ -526,87 +548,105 @@ export function Landing({
             </button>
           ))}
         </div>
+        <ThemeToggle label={t.themeToggle} />
         <a href="#/app" className="btn-primary lnav-cta">
           {t.navCta}
         </a>
       </nav>
 
       <main id="main">
-        <section className="lhero" id="top">
-          <div>
-            <p className="eyebrow">{t.eyebrow}</p>
-            <h1>{t.h1}</h1>
-            <p className="lead">{t.lead}</p>
-            {ctas(true)}
-            <p className="small">
-              <a href="#como" className="link">
-                {t.ctaHow}
-              </a>
-            </p>
-            {SIM && <p className="small muted">{t.youAreDemo}</p>}
-          </div>
-
-          <div className="lcard" aria-live="polite">
-            {featured ? (
-              <FeaturedStream
-                stream={featured}
-                now={now}
-                t={t}
-                lang={lang}
-                explorer={explorerHref}
-              />
-            ) : status === "loading" ? (
-              <div className="lstate">
-                <span className="spinner" aria-hidden="true" />
-                <b>{t.loading}</b>
-              </div>
-            ) : status === "error" ? (
-              <div className="lstate lstate-err">
-                <b>{t.errTitle}</b>
-                <p className="small muted">{t.errBody}</p>
-                <div className="row">
-                  <button
-                    className="btn-primary"
-                    onClick={retry}
-                    disabled={loading}
-                  >
-                    {loading ? t.loading : t.retry}
-                  </button>
-                  {explorerHref && (
-                    <a
-                      className="link"
-                      href={explorerHref}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {t.explorer} ↗
-                    </a>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div>
-                <div className="lcard-head">
-                  <b>{t.noneTitle}</b>
-                  <span className="chip">
-                    {status === "offline"
-                      ? t.soon
-                      : SIM
-                        ? t.simChip
-                        : t.liveChip}
-                  </span>
-                </div>
-                <p className="muted">{t.noneBody}</p>
-                <a href="#/app" className="btn-primary">
-                  {t.noneCta}
-                </a>
-              </div>
-            )}
-            {featured && (
-              <p className="small muted lcard-foot">
-                {SIM ? t.footSim : t.footReal}
+        <section className="hero-stage" id="top">
+          <FlowField />
+          <div className="lhero">
+            <div className="hero-copy">
+              <p className="eyebrow hero-enter" data-enter-delay="0">
+                {t.eyebrow}
               </p>
-            )}
+              <h1 className="hero-enter hero-enter-no-blur" data-enter-delay="1">
+                {t.h1}
+              </h1>
+              <p className="lead hero-enter" data-enter-delay="2">
+                {t.lead}
+              </p>
+              <div className="hero-enter" data-enter-delay="3">
+                {ctas(true)}
+              </div>
+              <p className="small">
+                <a href="#como" className="link">
+                  {t.ctaHow}
+                </a>
+              </p>
+              {SIM && <p className="small muted">{t.youAreDemo}</p>}
+            </div>
+
+            <div className="hero-card">
+              <div className="hero-enter-card">
+                <TiltCard className="lcard neon-frame hud-corners">
+                  <div aria-live="polite">
+                    {featured ? (
+                      <FeaturedStream
+                        stream={featured}
+                        now={now}
+                        t={t}
+                        lang={lang}
+                        explorer={explorerHref}
+                      />
+                    ) : status === "loading" ? (
+                      <div className="lstate">
+                        <span className="spinner" aria-hidden="true" />
+                        <b>{t.loading}</b>
+                      </div>
+                    ) : status === "error" ? (
+                      <div className="lstate lstate-err">
+                        <b>{t.errTitle}</b>
+                        <p className="small muted">{t.errBody}</p>
+                        <div className="row">
+                          <button
+                            className="btn-primary"
+                            onClick={retry}
+                            disabled={loading}
+                          >
+                            {loading ? t.loading : t.retry}
+                          </button>
+                          {explorerHref && (
+                            <a
+                              className="link"
+                              href={explorerHref}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {t.explorer} ↗
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="lcard-head">
+                          <b>{t.noneTitle}</b>
+                          <span className="chip">
+                            {status === "offline"
+                              ? t.soon
+                              : SIM
+                                ? t.simChip
+                                : t.liveChip}
+                          </span>
+                        </div>
+                        <p className="muted">{t.noneBody}</p>
+                        <a href="#/app" className="btn-primary">
+                          {t.noneCta}
+                        </a>
+                      </div>
+                    )}
+                    {featured && (
+                      <p className="small muted lcard-foot">
+                        {SIM ? t.footSim : t.footReal}
+                      </p>
+                    )}
+                  </div>
+                </TiltCard>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -641,7 +681,11 @@ export function Landing({
             </a>
           )}
         </div>
-        <section className="lstats" aria-label={t.statsLabel}>
+        <section
+          className="lstats neon-frame hud-corners"
+          aria-label={t.statsLabel}
+          data-reveal
+        >
           <Stat label={t.sActive} value={live ? String(ada.length) : dash} />
           <Stat label={t.sLocked} value={live ? formatAda(locked, 2) : dash} />
           <Stat
@@ -686,99 +730,137 @@ export function Landing({
           </p>
         )}
 
+        <section className="ltagline" aria-label={t.tagline}>
+          <p data-tagline>
+            {t.tagline.split(" ").map((word, index) => (
+              <span
+                key={`${word}-${index}`}
+                className="ltagline-word"
+                data-word
+                data-word-delay={index}
+              >
+                {word}&nbsp;
+              </span>
+            ))}
+          </p>
+        </section>
+
         <section id="como" className="lsection">
-          <h2>{t.howH}</h2>
-          <p className="muted">{t.howP}</p>
+          <div
+            className="neon-rule rule-draw lsection-rule"
+            data-rule-draw
+            aria-hidden="true"
+          />
+          <div data-reveal>
+            <h2>{t.howH}</h2>
+            <p className="muted">{t.howP}</p>
+          </div>
           <div className="lsteps">
-            <Step n="01" title={t.s1t}>
+            <Step n="01" title={t.s1t} delay={0}>
               {t.s1}
             </Step>
-            <Step n="02" title={t.s2t}>
+            <Step n="02" title={t.s2t} delay={1}>
               {t.s2}
             </Step>
-            <Step n="03" title={t.s3t}>
+            <Step n="03" title={t.s3t} delay={2}>
               {t.s3}
             </Step>
           </div>
         </section>
 
         <section id="seguridad" className="lsection">
-          <h2>{t.secH}</h2>
-          <p className="muted">{t.secP}</p>
-          <div className="lsteps">
-            <Step title={t.g1t}>{t.g1}</Step>
-            <Step title={t.g2t}>{t.g2}</Step>
-            <Step title={t.g3t}>{t.g3}</Step>
-            <Step title={t.g4t}>{t.g4}</Step>
-            <Step title={t.g5t}>{t.g5}</Step>
-            <Step title={t.g6t}>
-              {live && !SIM ? (
-                <>
-                  {t.contract}:{" "}
-                  {explorerHref ? (
-                    <a
-                      className="link"
-                      href={explorerHref}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
+          <div className="neon-frame lsection-panel">
+            <div data-reveal>
+              <h2>{t.secH}</h2>
+              <p className="muted">{t.secP}</p>
+            </div>
+            <div className="lsteps">
+              <Step title={t.g1t} delay={0}>
+                {t.g1}
+              </Step>
+              <Step title={t.g2t} delay={1}>
+                {t.g2}
+              </Step>
+              <Step title={t.g3t} delay={2}>
+                {t.g3}
+              </Step>
+              <Step title={t.g4t} delay={3}>
+                {t.g4}
+              </Step>
+              <Step title={t.g5t} delay={4}>
+                {t.g5}
+              </Step>
+              <Step title={t.g6t} delay={5}>
+                {live && !SIM ? (
+                  <>
+                    {t.contract}:{" "}
+                    {explorerHref ? (
+                      <a
+                        className="link"
+                        href={explorerHref}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <code title={live.scriptAddress}>
+                          {shortAddr(live.scriptAddress)}
+                        </code>
+                      </a>
+                    ) : (
                       <code title={live.scriptAddress}>
                         {shortAddr(live.scriptAddress)}
                       </code>
+                    )}
+                    .{live.created != null && t.createdN(live.created)}
+                  </>
+                ) : (
+                  <>
+                    {t.code}{" "}
+                    <a
+                      className="link"
+                      href="https://github.com/isoale/hackaMarcos"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      GitHub
                     </a>
-                  ) : (
-                    <code title={live.scriptAddress}>
-                      {shortAddr(live.scriptAddress)}
-                    </code>
-                  )}
-                  .{live.created != null && t.createdN(live.created)}
-                </>
-              ) : (
-                <>
-                  {t.code}{" "}
-                  <a
-                    className="link"
-                    href="https://github.com/isoale/hackaMarcos"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    GitHub
-                  </a>
-                  .
-                </>
-              )}
-            </Step>
+                    .
+                  </>
+                )}
+              </Step>
+            </div>
+            <details className="ltech" data-reveal>
+              <summary>{t.techH}</summary>
+              <p className="small muted">{t.tech(fee)}</p>
+            </details>
           </div>
-          <details className="ltech">
-            <summary>{t.techH}</summary>
-            <p className="small muted">{t.tech(fee)}</p>
-          </details>
         </section>
 
         <section id="preguntas" className="lsection">
-          <h2>{t.faqH}</h2>
+          <h2 className="center" data-reveal>
+            {t.faqH}
+          </h2>
           <div className="faq">
-            <details>
+            <details className="neon-frame" data-reveal data-reveal-delay="0">
               <summary>{t.q1}</summary>
               <p>{t.a1}</p>
             </details>
-            <details>
+            <details className="neon-frame" data-reveal data-reveal-delay="1">
               <summary>{t.q2}</summary>
               <p>{t.a2}</p>
             </details>
-            <details>
+            <details className="neon-frame" data-reveal data-reveal-delay="2">
               <summary>{t.q3}</summary>
               <p>{t.a3}</p>
             </details>
-            <details>
+            <details className="neon-frame" data-reveal data-reveal-delay="3">
               <summary>{t.q4}</summary>
               <p>{t.a4(fee, feeSmall)}</p>
             </details>
-            <details>
+            <details className="neon-frame" data-reveal data-reveal-delay="4">
               <summary>{t.q5}</summary>
               <p>{t.a5}</p>
             </details>
-            <details>
+            <details className="neon-frame" data-reveal data-reveal-delay="5">
               <summary>{t.q6}</summary>
               <p>{t.a6}</p>
             </details>
@@ -786,36 +868,44 @@ export function Landing({
         </section>
 
         <section className="lsection lcta">
-          <h2>{t.endH}</h2>
-          <p className="muted">{t.endP}</p>
-          {ctas(true)}
-          {HAS_REAL &&
-            NETWORK !== "devnet" &&
-            availableCip30().length === 0 && (
-              <p className="small">
-                <a
-                  className="link"
-                  href="https://www.lace.io/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t.getLace}
-                </a>
-                {" · "}
-                <a
-                  className="link"
-                  href="https://eternl.io/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t.getEternl}
-                </a>
-              </p>
-            )}
+          <div className="neon-frame hud-corners lcta-panel" data-reveal>
+            <h2>{t.endH}</h2>
+            <p className="muted">{t.endP}</p>
+            {ctas(true)}
+            {HAS_REAL &&
+              NETWORK !== "devnet" &&
+              availableCip30().length === 0 && (
+                <p className="small">
+                  <a
+                    className="link"
+                    href="https://www.lace.io/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t.getLace}
+                  </a>
+                  {" · "}
+                  <a
+                    className="link"
+                    href="https://eternl.io/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t.getEternl}
+                  </a>
+                </p>
+              )}
+          </div>
         </section>
       </main>
-      <footer className="lfoot small muted">
-        {t.foot} · {NET_HUMAN}
+      <footer className="lfoot">
+        <div className="neon-rule footer-rule" aria-hidden="true" />
+        <div className="lfoot-row">
+          <CaudalLogo markClassName="brand-mark" />
+          <span className="small">
+            {t.foot} · {NET_HUMAN}
+          </span>
+        </div>
       </footer>
     </div>
   );
@@ -859,7 +949,38 @@ function FeaturedStream({
       <div className="small muted">
         {t.of(formatAda(d.total, 2), days >= 2 ? t.days(days) : t.mins(mins))}
       </div>
-      <div className="bar">
+      <div className="lcard-signal" aria-hidden="true">
+        <svg
+          className="neon-signal"
+          viewBox="0 0 320 40"
+          preserveAspectRatio="none"
+          fill="none"
+        >
+          <defs>
+            <linearGradient id="stream-signal" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#9be8b8" />
+              <stop offset="1" stopColor="#5ee7ff" />
+            </linearGradient>
+          </defs>
+          <path
+            className="base"
+            d="M0 30 L40 30 L52 18 L64 30 L120 30 L132 10 L144 30 L200 30 L212 22 L224 30 L280 30 L292 14 L304 30 L320 30"
+            stroke="url(#stream-signal)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+          <path
+            className="pulse"
+            d="M0 30 L40 30 L52 18 L64 30 L120 30 L132 10 L144 30 L200 30 L212 22 L224 30 L280 30 L292 14 L304 30 L320 30"
+            stroke="#eaffff"
+            strokeWidth="2"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      </div>
+      <div className="bar" role="img" aria-label={t.availableNow}>
         <i className="bar-fill" style={{ width: `${pct}%` }} />
       </div>
       <div className="lcard-row">
@@ -904,14 +1025,21 @@ function Stat({
 function Step({
   n,
   title,
+  delay = 0,
   children,
 }: {
   n?: string;
   title: string;
+  delay?: number;
   children: ReactNode;
 }) {
   return (
-    <div className="lstep">
+    <div
+      className="lstep neon-frame step-card"
+      data-reveal
+      data-reveal-delay={delay % 6}
+      data-step-card
+    >
       {n && <span className="lstep-n">{n}</span>}
       <h3>{title}</h3>
       <p className="muted">{children}</p>

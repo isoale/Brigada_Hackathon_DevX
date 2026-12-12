@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -16,19 +16,124 @@
     />
     <meta property="og:url" content="https://hackamarcos-frontend.vercel.app/" />
     <meta name="twitter:card" content="summary" />
-    <meta name="theme-color" content="#0f6e5c" />
+    <meta name="theme-color" content="#000000" />
+    <script>
+      // Tema antes del primer pintado: evita el destello claro/oscuro.
+      (function () {
+        try {
+          var saved = localStorage.getItem("caudal.theme");
+          var theme =
+            saved === "light" || saved === "dark"
+              ? saved
+              : window.matchMedia &&
+                  window.matchMedia("(prefers-color-scheme: light)").matches
+                ? "light"
+                : "dark";
+          document.documentElement.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", theme === "light" ? "#f5f7f7" : "#000000");
+        } catch (error) {
+          document.documentElement.dataset.theme = "dark";
+        }
+      })();
+    </script>
     <style>
       /* Static first paint: readable before (and without) JavaScript. */
-      #static { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #0d1b2a; max-width: 880px; margin: 0 auto; padding: 48px 22px 64px; line-height: 1.55; }
-      #static h1 { font-size: clamp(32px, 6vw, 52px); line-height: 1.08; margin: 8px 0 16px; }
-      #static h2 { margin: 36px 0 8px; font-size: 22px; }
-      #static .eyebrow { color: #566672; margin: 0; }
-      #static .lead { font-size: 18px; color: #2b3b48; }
-      #static a { color: #0f6e5c; font-weight: 600; }
-      #static .cta { display: inline-block; background: #0f6e5c; color: #fff; padding: 12px 20px; border-radius: 12px; text-decoration: none; margin: 6px 10px 6px 0; }
-      #static .cta.alt { background: #fff; color: #0d1b2a; border: 1px solid #cfdcd8; }
-      #static li { margin: 6px 0; }
-      #static .muted { color: #566672; font-size: 14px; }
+      :root {
+        --bg: #000000;
+        --ink: #f4f4f2;
+        --muted: #a8a8a8;
+        --faint: #8c8c8c;
+        --panel: #181818;
+        --line: #2c2c2c;
+        --accent: #5ee7ff;
+        --money: #9be8b8;
+        --on-money: #04110c;
+      }
+      html[data-theme="light"] {
+        --bg: #f5f7f7;
+        --ink: #0b1013;
+        --muted: #52616a;
+        --faint: #64727a;
+        --panel: #ffffff;
+        --line: #d7e0dd;
+        --accent: #0b7186;
+        --money: #0f6e5c;
+        --on-money: #ffffff;
+      }
+      html {
+        background: var(--bg);
+        color-scheme: dark;
+      }
+      html[data-theme="light"] {
+        color-scheme: light;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      #static {
+        font-family: "Manrope Variable", Manrope, system-ui, -apple-system, "Segoe UI", sans-serif;
+        color: var(--ink);
+        max-width: 680px;
+        margin: 0 auto;
+        padding: 48px 22px 64px;
+        line-height: 1.55;
+      }
+      #static h1 {
+        font-size: clamp(32px, 6vw, 48px);
+        line-height: 1.08;
+        letter-spacing: -0.02em;
+        margin: 8px 0 16px;
+        background: linear-gradient(90deg, var(--ink), var(--muted));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      html[data-theme="light"] #static h1 {
+        background: linear-gradient(90deg, #000, #666);
+        -webkit-background-clip: text;
+        background-clip: text;
+      }
+      #static h2 {
+        margin: 36px 0 8px;
+        font-size: 22px;
+      }
+      #static .eyebrow {
+        color: var(--faint);
+        margin: 0;
+      }
+      #static .lead {
+        font-size: 18px;
+        color: var(--muted);
+      }
+      #static a {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      #static .cta {
+        display: inline-block;
+        background: var(--money);
+        color: var(--on-money);
+        padding: 12px 20px;
+        border-radius: 12px;
+        text-decoration: none;
+        margin: 6px 10px 6px 0;
+      }
+      #static .cta.alt {
+        background: var(--panel);
+        color: var(--ink);
+        border: 1px solid var(--line);
+      }
+      #static li {
+        margin: 6px 0;
+      }
+      #static .muted {
+        color: var(--faint);
+        font-size: 14px;
+      }
     </style>
   </head>
   <body>
@@ -84,11 +189,11 @@
         box.id = "boot-error";
         box.setAttribute(
           "style",
-          "font-family:system-ui;max-width:840px;margin:16px auto 0;padding:16px 22px;color:#0d1b2a;background:#fff4f4;border:1px solid #f3c2c2;border-radius:16px"
+          "font-family:system-ui;max-width:840px;margin:16px auto 0;padding:16px 22px;color:#f4f4f2;background:#2a1418;border:1px solid #6a2434;border-radius:16px"
         );
         box.innerHTML =
           "<b>La app no pudo arrancar.</b> Recargá la página. Si sigue igual, abrí la consola del navegador y mandanos el error." +
-          '<pre style="white-space:pre-wrap;font-size:12px;color:#9f1239;margin:8px 0 0"></pre>';
+          '<pre style="white-space:pre-wrap;font-size:12px;color:#ffd0d6;margin:8px 0 0"></pre>';
         box.querySelector("pre").textContent = String((e && e.message) || e);
         root.prepend(box);
       });

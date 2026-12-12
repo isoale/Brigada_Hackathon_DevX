@@ -20,6 +20,8 @@ import {
   TX_TTL_MS,
 } from "../../off-chain/src/index.ts";
 import { PassportCard, PassportVerifier } from "./Passport";
+import { CaudalLogo } from "./components/CaudalLogo";
+import { ThemeToggle } from "./components/ThemeToggle";
 import {
   availableCip30,
   cip30Wallet,
@@ -324,13 +326,14 @@ function Enter({ onEnter }: { onEnter: (a: Access) => void }) {
     return <EnterPublic wallets={wallets} onEnter={onEnter} />;
   if (SIM) return <EnterDemo onEnter={onEnter} />;
   return (
-    <div className="enter-wrap light">
+    <div className="enter-wrap">
       <main className="enter">
         <div className="enter-top">
           <a href="#top" className="link">
             ← Caudal
           </a>
           <NetBadge />
+          <ThemeToggle label="Cambiar entre modo claro y oscuro" />
         </div>
         <h1>Conectá tu wallet</h1>
         <p className="lead">
@@ -775,15 +778,11 @@ function JoinPage({
     ? `Hola${inv ? ` ${inv.c}` : ""}, soy ${name.trim() || "tu empleado"}. Mi código de Caudal: ${out.code}`
     : "";
   return (
-    <div className="enter-wrap light">
+    <div className="enter-wrap">
       <main className="enter enter-public join">
         <header className="ep-top">
-          <a className="logo" href="#top" title="Qué es Caudal">
-            Caudal
-            <svg viewBox="0 0 90 14" aria-hidden="true">
-              <path d="M2 8c10-8 20 6 30 0s20-8 30 0 18 4 26-2" />
-              <path d="M14 12c8-5 16 3 24-1" />
-            </svg>
+          <a className="logo" href="#top" title="Volver a la portada">
+            <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span className={`netpill net-${SIM ? "demo" : NETWORK}`}>
             <i />{" "}
@@ -795,6 +794,7 @@ function JoinPage({
               </>
             )}
           </span>
+          <ThemeToggle label="Cambiar entre modo claro y oscuro" />
         </header>
         {!inv ? (
           <section className="panel join-card">
@@ -1935,13 +1935,14 @@ function Setup({ missingProvider }: { missingProvider: boolean }) {
   // On the published site this is a visitor, not a developer.
   if (import.meta.env.PROD)
     return (
-      <div className="enter-wrap light">
+      <div className="enter-wrap">
         <main className="enter">
           <div className="enter-top">
             <a href="#top" className="link">
               ← Caudal
             </a>
             <NetBadge />
+            <ThemeToggle label="Cambiar entre modo claro y oscuro" />
           </div>
           <h1>La app se habilita pronto</h1>
           <p className="lead">
@@ -3016,17 +3017,13 @@ function Dashboard({
   };
 
   return (
-    <div className="shell light">
+    <div className="shell">
       {review && <ReviewModal req={review} onClose={() => setReview(null)} />}
 
       {/* ------------------------------------------------------------ sidebar */}
       <aside className="sidenav">
         <a className="logo" href="#top" title="Volver a la portada">
-          Caudal
-          <svg viewBox="0 0 90 14" aria-hidden="true">
-            <path d="M2 8c10-8 20 6 30 0s20-8 30 0 18 4 26-2" />
-            <path d="M14 12c8-5 16 3 24-1" />
-          </svg>
+          <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
         </a>
         <div className="mode">
           <small>{demo ? "Billeteras de la demo" : "Qué querés hacer"}</small>
@@ -3166,6 +3163,7 @@ function Dashboard({
                 </b>
               </div>
             )}
+            <ThemeToggle label="Cambiar entre modo claro y oscuro" />
             <UserMenu
               initial={hello[0].toUpperCase()}
               color={profile.color}
@@ -3993,15 +3991,11 @@ function EnterPublic({
     },
   ];
   return (
-    <div className="enter-wrap light">
+    <div className="enter-wrap">
       <main className="enter enter-public">
         <header className="ep-top">
           <a className="logo" href="#top" title="Volver a la portada">
-            Caudal
-            <svg viewBox="0 0 90 14" aria-hidden="true">
-              <path d="M2 8c10-8 20 6 30 0s20-8 30 0 18 4 26-2" />
-              <path d="M14 12c8-5 16 3 24-1" />
-            </svg>
+            <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span
             className="netpill net-preprod"
@@ -4009,6 +4003,7 @@ function EnterPublic({
           >
             <i /> Red de prueba · <b>{NET_LABEL}</b>
           </span>
+          <ThemeToggle label="Cambiar entre modo claro y oscuro" />
         </header>
 
         <div className="ep-hero">
@@ -4189,15 +4184,11 @@ function EnterDemo({ onEnter }: { onEnter: (a: Access) => void }) {
     ],
   ];
   return (
-    <div className="enter-wrap light">
+    <div className="enter-wrap">
       <main className="enter enter-public">
         <header className="ep-top">
           <a className="logo" href="#top" title="Volver a la portada">
-            Caudal
-            <svg viewBox="0 0 90 14" aria-hidden="true">
-              <path d="M2 8c10-8 20 6 30 0s20-8 30 0 18 4 26-2" />
-              <path d="M14 12c8-5 16 3 24-1" />
-            </svg>
+            <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span
             className="netpill net-demo"
@@ -4205,6 +4196,7 @@ function EnterDemo({ onEnter }: { onEnter: (a: Access) => void }) {
           >
             <i /> DEMO · simulado
           </span>
+          <ThemeToggle label="Cambiar entre modo claro y oscuro" />
         </header>
 
         <div className="ep-hero">
