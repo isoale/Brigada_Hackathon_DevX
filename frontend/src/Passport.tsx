@@ -32,7 +32,7 @@ import {
 
 // Income passport (idea from Marcos Zinga's caudal-app): the worker signs,
 // with their own wallet, a summary of what they earned through Caudal. Anyone
-// can verify it at #/pasaporte: the signature, that it is about this contract,
+// can verify it at /pasaporte: the signature, that it is about this contract,
 // and every figure recomputed from the chain. Nothing is uploaded anywhere:
 // the worker downloads the file and shares it.
 
@@ -149,7 +149,7 @@ export function PassportCard({
         Una constancia de lo que ganaste con Caudal, firmada con tu wallet. Sirve
         para mostrar ingresos (por ejemplo, para alquilar) sin recibos en papel:
         cualquiera puede comprobarla contra la cadena en{" "}
-        <a className="btn-link" href="#/pasaporte">
+        <a className="btn-link" href="/pasaporte">
           Verificar un pasaporte
         </a>
         . Firmar no mueve fondos ni publica nada.

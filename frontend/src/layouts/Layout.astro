@@ -1,0 +1,113 @@
+---
+import "../styles.css";
+import type { Lang } from "../landing-copy";
+
+interface Props {
+  title: string;
+  description: string;
+  lang?: Lang;
+  noindex?: boolean;
+}
+
+const {
+  title,
+  description,
+  lang = "es",
+  noindex = false,
+} = Astro.props;
+
+const canonical = new URL(Astro.url.pathname, Astro.site ?? Astro.url);
+const enPath = lang === "en" ? Astro.url.pathname : `${Astro.url.pathname}en/`.replace("//", "/");
+const esPath = lang === "en" ? Astro.url.pathname.replace(/^\/en\//, "/") : Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang={lang} data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {!noindex && <link rel="alternate" hreflang="es" href={new URL(esPath, canonical)} />}
+    {!noindex && <link rel="alternate" hreflang="en" href={new URL(enPath, canonical)} />}
+    {!noindex && <link rel="alternate" hreflang="x-default" href={new URL(esPath, canonical)} />}
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="theme-color" content="#000000" />
+    {noindex ? <meta name="robots" content="noindex" /> : null}
+
+    <!-- Tema antes del primer pintado: evita el destello claro/oscuro. -->
+    <script is:inline>
+      (function () {
+        try {
+          var saved = localStorage.getItem("caudal.theme");
+          var theme =
+            saved === "light" || saved === "dark"
+              ? saved
+              : window.matchMedia &&
+                  window.matchMedia("(prefers-color-scheme: light)").matches
+                ? "light"
+                : "dark";
+          document.documentElement.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute(
+              "content",
+              theme === "light" ? "#f5f7f7" : "#000000",
+            );
+          }
+        } catch (error) {
+          document.documentElement.dataset.theme = "dark";
+        }
+        document.documentElement.classList.add("has-js");
+      })();
+    </script>
+    <!-- Enlaces viejos con rutas en el fragmento (/#/app, /#/unirme/…):
+         se traducen a las rutas nuevas sin perder ?demo ni el payload. -->
+    <script is:inline>
+      (function () {
+        var hash = location.hash;
+        if (hash.indexOf("#/") !== 0) return;
+        var demo = /[?&]demo\b/.test(location.search) ? "?demo" : "";
+        var payload = hash.match(/^#\/unirme\/(.+)$/);
+        if (payload) {
+          location.replace("/unirme" + demo + "#" + payload[1]);
+          return;
+        }
+        if (hash.indexOf("#/app") === 0) {
+          location.replace("/app" + demo);
+          return;
+        }
+        if (hash.indexOf("#/pasaporte") === 0) {
+          location.replace("/pasaporte" + demo);
+        }
+      })();
+    </script>
+    <style is:inline>
+      :root {
+        background: #000000;
+        color-scheme: dark;
+      }
+      html[data-theme="light"] {
+        background: #f5f7f7;
+        color-scheme: light;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      /* `button { display: inline-flex }` en la hoja base gana sobre el
+         `[hidden]` del user agent; esta regla mantiene el atributo útil. */
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

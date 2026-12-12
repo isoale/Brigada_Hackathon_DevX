@@ -24,6 +24,13 @@ import {
   ProtocolSettings,
 } from "../../off-chain/src/index.ts";
 import { bootDemo, type DemoChain, sampleStreams, sampleTxs } from "./demo";
+import {
+  DEMO_ON_DEMAND as DEMO_ON_DEMAND_BASE,
+  deploymentFor,
+  SIM_BASE,
+  TARGET,
+  type NetworkName,
+} from "./network-env";
 
 /** Txs of the payments the demo opens at boot. */
 export const demoSampleTxs = () => sampleTxs;
@@ -33,44 +40,22 @@ export const demoSampleStreams = () => sampleStreams;
 // Browser wiring: which chain, which provider, which wallet. Everything that
 // builds transactions lives in ../off-chain/src and is shared with the CLI.
 
-export type NetworkName = "devnet" | "preprod";
-
-// A local devnet only works through the Vite dev server's proxy, so a
-// production build (Vercel) defaults to preprod unless told otherwise.
-const TARGET: NetworkName =
-  import.meta.env.VITE_CARDANO_NETWORK === "preprod" ||
-  (import.meta.env.PROD && import.meta.env.VITE_CARDANO_NETWORK !== "devnet")
-    ? "preprod"
-    : "devnet";
-
-// deployments/<network>.json, written by `just -f off-chain/Justfile settings-init`.
-const deploymentFiles = import.meta.glob<CaudalDeployment>(
-  "../../deployments/*.json",
-  {
-    eager: true,
-    import: "default",
-  },
-);
-
-const fileFor = (network: NetworkName) =>
-  Object.entries(deploymentFiles).find(([path]) =>
-    path.endsWith(`/${network}.json`),
-  )?.[1] ?? null;
+export type { NetworkName } from "./network-env";
 
 /**
  * Simulated demo (see demo.ts): a public network with no contract deployed
  * yet (e.g. the published site before the preprod deploy), or VITE_DEMO=1.
- * It switches itself off once deployments/preprod.json is committed.
+ * It switches itself off once deployments/preprod.json is committed. The
+ * `?demo` query still turns it on demand, for visitors with no wallet.
  */
 export const SIM =
-  import.meta.env.VITE_DEMO === "1" ||
+  SIM_BASE ||
   (TARGET === "preprod" &&
-    (!fileFor("preprod") ||
-      // ?demo: the simulated demo on demand, for visitors with no wallet.
-      new URLSearchParams(location.search).has("demo")));
+    DEMO_ON_DEMAND_BASE &&
+    new URLSearchParams(location.search).has("demo"));
 
 /** The real app is on a public network; the demo can be opened beside it. */
-export const DEMO_ON_DEMAND = TARGET === "preprod" && !!fileFor("preprod");
+export const DEMO_ON_DEMAND = DEMO_ON_DEMAND_BASE;
 
 /** The demo runs with the devnet's wiring (demo wallets, faucet, clock). */
 export const NETWORK: NetworkName = SIM ? "devnet" : TARGET;
@@ -92,7 +77,7 @@ export async function setupDemo(): Promise<void> {
 
 export function loadDeployment(): CaudalDeployment | null {
   if (SIM) return sim?.deployment ?? null;
-  return fileFor(NETWORK);
+  return deploymentFor(NETWORK);
 }
 
 const KOIOS_PROXY = `${location.origin}/koios/preprod`;

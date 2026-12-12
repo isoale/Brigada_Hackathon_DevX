@@ -1,4 +1,4 @@
-# Frontend (Vite + React + MeshJS) — Caudal web app
+# Frontend (Astro + React + MeshJS) — Caudal web app
 # Part of Brigada_Hackathon_DevX
 #
 # Imports the off-chain library from ../off-chain/src (same tx code as the CLI)

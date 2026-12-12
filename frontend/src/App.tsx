@@ -117,7 +117,6 @@ import {
   xlsxToCsv,
 } from "./payroll";
 import { createReviewGate } from "./review";
-import { Landing } from "./Landing";
 
 // One-screen protocol dashboard. In the real app every number is read from the
 // chain (the stream UTxOs, their datums and the Settings UTxO); with `?demo`
@@ -229,7 +228,11 @@ function download(name: string, text: string, type = "text/csv") {
 const csvCell = (v: string) =>
   /[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 
-export function App() {
+export function App({
+  view = "app",
+}: {
+  view?: "app" | "pasaporte" | "unirme";
+}) {
   const deployment = useMemo(loadDeployment, []);
   const provider = useMemo<Provider | null>(() => {
     try {
@@ -237,17 +240,6 @@ export function App() {
     } catch {
       return null;
     }
-  }, []);
-
-  // "/" is the public landing page; "#/app" is the dashboard.
-  const [route, setRoute] = useState(location.hash);
-  useEffect(() => {
-    const on = () => {
-      setRoute(location.hash);
-      if (location.hash.startsWith("#/app")) window.scrollTo(0, 0);
-    };
-    window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
   }, []);
 
   // How the user entered (wallet id + role, never a key). Per tab.
@@ -267,13 +259,12 @@ export function App() {
     setAccess(a);
   };
 
-  if (route.startsWith("#/unirme"))
-    return <JoinPage provider={provider} hash={route} />;
-  if (route.startsWith("#/pasaporte"))
+  // Astro routes own the page: /app, /pasaporte and /unirme. The invite
+  // payload still travels in the URL fragment, never to the server.
+  if (view === "unirme")
+    return <JoinPage provider={provider} hash={location.hash} />;
+  if (view === "pasaporte")
     return <PassportVerifier provider={provider} deployment={deployment} />;
-  // The landing always renders; it shows live figures when it can.
-  if (!route.startsWith("#/app"))
-    return <Landing provider={provider} deployment={deployment} />;
   if (!deployment || !provider) return <Setup missingProvider={!provider} />;
   if (!access) return <Enter onEnter={enter} />;
   return (
@@ -400,7 +391,7 @@ function Enter({ onEnter }: { onEnter: (a: Access) => void }) {
             {DEMO_ON_DEMAND && !SIM && (
               <p className="small">
                 ¿No tenés una wallet en preprod?{" "}
-                <a className="link" href="/?demo#/app">
+                <a className="link" href="/app?demo">
                   Probá la demo simulada
                 </a>{" "}
                 (sin blockchain, en tu navegador).
@@ -408,7 +399,7 @@ function Enter({ onEnter }: { onEnter: (a: Access) => void }) {
             )}
             {DEMO_ON_DEMAND && SIM && (
               <p className="small">
-                <a className="link" href="/#/app">
+                <a className="link" href="/app">
                   Ir a la app real en Cardano Preprod
                 </a>
               </p>
@@ -923,7 +914,7 @@ function JoinPage({
                   wallet y andá a «Cobrar»: vas a ver tu saldo subir cada
                   segundo.
                 </p>
-                <a className="link" href={SIM ? "/?demo#/app" : "/#/app"}>
+                <a className="link" href={SIM ? "/app?demo" : "/app"}>
                   Ir a la app →
                 </a>
               </>
@@ -4151,7 +4142,7 @@ function EnterPublic({
                 navegador.
               </span>
             </div>
-            <a className="btn-outline ep-big btn-a" href="/?demo#/app">
+            <a className="btn-outline ep-big btn-a" href="/app?demo">
               Probar la demo
             </a>
           </section>
@@ -4260,7 +4251,7 @@ function EnterDemo({ onEnter }: { onEnter: (a: Access) => void }) {
               Usá la app real: pagos de verdad en la red de prueba de Cardano.
             </span>
           </div>
-          <a className="btn-outline ep-big btn-a" href="/#/app">
+          <a className="btn-outline ep-big btn-a" href="/app">
             Ir a la app real
           </a>
         </section>

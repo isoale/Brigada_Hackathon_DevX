@@ -1,0 +1,12 @@
+---
+import Layout from "../layouts/Layout.astro";
+import AppPage from "../components/AppPage";
+---
+
+<Layout
+  title="Caudal · unirme a una nómina"
+  description="Conectá tu wallet y certificá que la dirección es tuya para unirte a una nómina de Caudal."
+  noindex
+>
+  <AppPage client:only="react" view="unirme" />
+</Layout>

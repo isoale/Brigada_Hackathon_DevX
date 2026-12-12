@@ -1,0 +1,12 @@
+---
+import Layout from "../layouts/Layout.astro";
+import AppPage from "../components/AppPage";
+---
+
+<Layout
+  title="Caudal · app"
+  description="Pagos por segundo sobre Cardano: abrí un pago, cobrá lo devengado y administrá el protocolo en Preprod."
+  noindex
+>
+  <AppPage client:only="react" view="app" />
+</Layout>

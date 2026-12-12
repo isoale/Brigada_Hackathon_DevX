@@ -11,7 +11,7 @@ const LUCIA = "addr_test1vqg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygxrcya6";
 const JORGE = "addr_test1vq3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygswahgq5";
 
 async function enterAsEmployer(page: Page) {
-  await page.goto("/?demo#/app");
+  await page.goto("/app?demo");
   await page.getByRole("button", { name: /Entrar como Empresa/ }).click();
   await expect(page.getByRole("heading", { name: "Crear pago" })).toBeVisible();
 }
@@ -72,7 +72,7 @@ test("a worker signs an income passport and anyone can verify it", async ({ page
   const text = await readFile(file, "utf8");
 
   // Anyone verifies it against the chain.
-  await page.goto("/?demo#/pasaporte");
+  await page.goto("/pasaporte?demo");
   await page.getByLabel("Archivo del pasaporte (.json)").setInputFiles({
     name: "pasaporte.json",
     mimeType: "application/json",
@@ -92,7 +92,7 @@ test("a worker signs an income passport and anyone can verify it", async ({ page
 });
 
 test("the verifier explains a file that is not a passport", async ({ page }) => {
-  await page.goto("/?demo#/pasaporte");
+  await page.goto("/pasaporte?demo");
   await page.getByLabel("O pegá su contenido").fill("hola");
   await page.getByRole("button", { name: "Verificar" }).click();
   await expect(page.getByRole("alert")).toHaveText("El archivo no es un JSON válido.");

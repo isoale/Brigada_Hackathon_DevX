@@ -2,7 +2,7 @@
  * Payroll invitations, with no backend.
  *
  * 1. The company sends an invite link. Its data travels in the URL fragment
- *    (#/unirme/…), which browsers never send to a server.
+ *    (#<code>), which browsers never send to a server.
  * 2. The employee opens it, connects their wallet and signs the standard
  *    proof-of-control message (CIP-30 signData). The page gives back a code.
  * 3. The employee sends the code to the company, which pastes it into the
@@ -43,11 +43,14 @@ function b64urlDecode(s: string): string {
 }
 
 export function inviteLink(inv: Invite, demo: boolean): string {
-  return `${location.origin}/${demo ? "?demo" : ""}#/unirme/${b64urlEncode(JSON.stringify(inv))}`;
+  return `${location.origin}/unirme${demo ? "?demo" : ""}#${b64urlEncode(JSON.stringify(inv))}`;
 }
 
 export function readInvite(hash: string): Invite | null {
-  const m = hash.match(/^#\/unirme\/([A-Za-z0-9_-]+)/);
+  // New links: #<payload>. Legacy links (/#/unirme/<payload>) still work.
+  const m =
+    hash.match(/^#\/unirme\/([A-Za-z0-9_-]+)/) ??
+    hash.match(/^#([A-Za-z0-9_-]{16,})/);
   if (!m) return null;
   try {
     const v = JSON.parse(b64urlDecode(m[1])) as Invite;

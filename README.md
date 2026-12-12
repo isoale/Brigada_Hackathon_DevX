@@ -295,7 +295,7 @@ navegador (sin blockchain ni firmas reales; el contrato igual se evalúa
 localmente). Se guarda en `localStorage` (solo UTxOs e historial, nunca
 claves) y tiene un botón «Reiniciar demo». `VITE_DEMO=1` lo fuerza en local.
 En el devnet local, la clave del admin la entrega el servidor de desarrollo de
-Vite desde `off-chain/.env.local` (solo loopback): nunca se pega en la página.
+Astro desde `off-chain/.env.local` (solo loopback): nunca se pega en la página.
 
 Esta es la única tabla de la versión que se entrega. Coincide con
 [`deployments/preprod.json`](deployments/preprod.json) y con lo que muestra la
@@ -328,7 +328,7 @@ Los valores exactos quedan en `deployments/preprod.json` al correr
 on-chain/    Aiken: validator caudal.ak + tests (generado por cardano-init)
 off-chain/   TypeScript (MeshJS): librería, CLI y tests (generado por cardano-init)
 devnet/      Yaci DevKit: devnet local y efímero para tests (generado por cardano-init)
-frontend/    EXTRA · Vite + React: la app web (empresa, trabajador, admin, nómina)
+frontend/    EXTRA · Astro + React: la app web (empresa, trabajador, admin, nómina)
 spec/        EXTRA · especificación del protocolo e invariantes
 docs/        EXTRA · guía de uso, seguridad, FAQ y evidencia de pruebas
 deployments/ EXTRA · parámetros públicos del despliegue en preprod

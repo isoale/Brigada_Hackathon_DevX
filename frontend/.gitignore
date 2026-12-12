@@ -1,3 +1,5 @@
 # Playwright output
 /test-results/
 /playwright-report/
+# Astro generated types
+/.astro/

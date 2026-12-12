@@ -4,6 +4,10 @@ import { defineConfig } from "@playwright/test";
 // of the contract with no wallet and no network, so they run the same on a
 // laptop and in CI. Structure adapted from Marcos Zinga's caudal-app e2e suite.
 // Run: `npm run build && npm run e2e`.
+//
+// Puerto propio para no chocar con un dev/preview server que ya use 4321/4173.
+const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 4322);
+
 export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
@@ -13,13 +17,15 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: {
-    baseURL: "http://127.0.0.1:4173",
+    baseURL: `http://127.0.0.1:${PORT}`,
     locale: "es-AR",
     trace: "off",
   },
   webServer: {
-    command: "npx vite preview --port 4173 --strictPort --host 127.0.0.1",
-    url: "http://127.0.0.1:4173",
+    // Astro se auto-fondea a background cuando detecta un agente; con
+    // --ignore-lock corre en primer plano y Playwright puede esperarlo.
+    command: `npx astro preview --port ${PORT} --host 127.0.0.1 --ignore-lock`,
+    url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
   },
