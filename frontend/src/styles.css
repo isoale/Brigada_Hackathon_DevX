@@ -3463,10 +3463,12 @@ a.brand {
   flex: none;
 }
 .lnav .lnav-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--on-money);
   border-radius: 999px;
   padding: 8px 16px;
-  justify-content: center;
   min-width: 132px;
   text-decoration: none;
 }
