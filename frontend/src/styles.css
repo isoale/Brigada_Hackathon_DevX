@@ -3399,21 +3399,39 @@ a.brand {
   margin: 16px auto 0;
   width: calc(100% - 2 * var(--gutter));
   max-width: calc(1152px - 2 * var(--gutter));
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 14px;
+  column-gap: 14px;
   padding: 6px 6px 6px 16px;
-  flex-wrap: wrap;
   border-radius: 999px;
   background: var(--glass);
   backdrop-filter: blur(16px);
 }
 
-.lnav-links {
+/* Tres bloques: marca, secciones y controles. El centro cambia de ancho con
+   el idioma sin mover los extremos. */
+.lnav-start,
+.lnav-links,
+.lnav-end {
   display: flex;
   align-items: center;
+  min-width: 0;
+}
+
+.lnav-start {
+  gap: 12px;
+  justify-self: start;
+}
+
+.lnav-links {
   gap: 14px;
-  margin-inline: auto;
+  justify-self: center;
+}
+
+.lnav-end {
+  gap: 10px;
+  justify-self: end;
 }
 
 .lnav a:not(.btn-primary) {
@@ -3448,6 +3466,8 @@ a.brand {
   color: var(--on-money);
   border-radius: 999px;
   padding: 8px 16px;
+  justify-content: center;
+  min-width: 132px;
   text-decoration: none;
 }
 
@@ -4454,13 +4474,11 @@ html.is-locked {
     grid-column: 1 / -1;
   }
   .lnav {
-    gap: 10px;
+    column-gap: 10px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
   .lnav-links {
     display: none;
-  }
-  .lnav .lang-switch {
-    margin-left: auto;
   }
   .landing .lctas a {
     width: 100%;
@@ -4588,8 +4606,15 @@ html.is-locked {
   }
 }
 
-@media (max-width: 640px) {
+/* Sin CTA en tablet: los links y los controles nunca se pisan. */
+@media (max-width: 960px) {
   .lnav .lnav-cta {
+    display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .lnav-start .netbadge {
     display: none;
   }
 }

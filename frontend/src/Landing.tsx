@@ -668,37 +668,41 @@ export function Landing({
         {t.skip}
       </a>
       <nav className="lnav neon-pill">
-        <a href="#top" className="lnav-brand">
-          <CaudalLogo
-            markClassName="brand-mark"
-            wordmarkClassName="lnav-brand-word"
-          />
-        </a>
-        <span className={`netbadge net-${SIM ? "demo" : NETWORK}`}>
-          {NET_LABEL}
-        </span>
+        <div className="lnav-start">
+          <a href="#top" className="lnav-brand">
+            <CaudalLogo
+              markClassName="brand-mark"
+              wordmarkClassName="lnav-brand-word"
+            />
+          </a>
+          <span className={`netbadge net-${SIM ? "demo" : NETWORK}`}>
+            {NET_LABEL}
+          </span>
+        </div>
         <div className="lnav-links">
           <a href="#como">{t.navHow}</a>
           <a href="#seguridad">{t.navSec}</a>
           <a href="#preguntas">{t.navFaq}</a>
         </div>
-        <div className="lang-switch" role="group" aria-label={t.langLabel}>
-          {(["es", "en"] as Lang[]).map((l) => (
-            <button
-              key={l}
-              type="button"
-              className={`lang-switch-item ${lang === l ? "is-active" : ""}`}
-              aria-pressed={lang === l}
-              onClick={() => setLang(l)}
-            >
-              {l.toUpperCase()}
-            </button>
-          ))}
+        <div className="lnav-end">
+          <div className="lang-switch" role="group" aria-label={t.langLabel}>
+            {(["es", "en"] as Lang[]).map((l) => (
+              <button
+                key={l}
+                type="button"
+                className={`lang-switch-item ${lang === l ? "is-active" : ""}`}
+                aria-pressed={lang === l}
+                onClick={() => setLang(l)}
+              >
+                {l.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <ThemeToggle label={t.themeToggle} />
+          <a href="#/app" className="btn-primary lnav-cta">
+            {t.navCta}
+          </a>
         </div>
-        <ThemeToggle label={t.themeToggle} />
-        <a href="#/app" className="btn-primary lnav-cta">
-          {t.navCta}
-        </a>
       </nav>
 
       <main id="main">
