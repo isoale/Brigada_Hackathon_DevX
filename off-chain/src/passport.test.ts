@@ -175,6 +175,15 @@ describe("signature and chain check", () => {
     expect(await verifyPassportSignature(env)).toBe(false);
   });
 
+  it("accepts either the v1 or v2 script after a redeploy", async () => {
+    const check = await checkPassport(await sign(), history(), {
+      network: "preprod",
+      scriptAddress: ["addr_test1legacy", SCRIPT],
+      policyId: ["0".repeat(56), POLICY],
+    });
+    expect(check.binding).toEqual({ network: true, script: true, policy: true });
+  });
+
   it("flags a passport about another contract or network", async () => {
     const check = await checkPassport(await sign(), history(), {
       network: "mainnet",

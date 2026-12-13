@@ -290,7 +290,11 @@ export type PassportCheck = {
 export async function checkPassport(
   envelope: PassportEnvelope,
   events: readonly HistoryEvent[],
-  expected: { network: PassportNetwork; scriptAddress: string; policyId: string },
+  expected: {
+    network: PassportNetwork;
+    scriptAddress: string | readonly string[];
+    policyId: string | readonly string[];
+  },
 ): Promise<PassportCheck> {
   const p = envelope.payload;
   const again = buildPassport({
@@ -313,8 +317,14 @@ export async function checkPassport(
     signature: await verifyPassportSignature(envelope),
     binding: {
       network: p.network === expected.network,
-      script: p.protocol.scriptAddress === expected.scriptAddress,
-      policy: p.protocol.policyId === expected.policyId,
+      script: (typeof expected.scriptAddress === "string"
+        ? [expected.scriptAddress]
+        : expected.scriptAddress
+      ).includes(p.protocol.scriptAddress),
+      policy: (typeof expected.policyId === "string"
+        ? [expected.policyId]
+        : expected.policyId
+      ).includes(p.protocol.policyId),
     },
     chain: mismatches.length === 0 ? "match" : "mismatch",
     mismatches,

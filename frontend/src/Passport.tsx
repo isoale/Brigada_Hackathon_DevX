@@ -274,11 +274,26 @@ export function PassportVerifier({
         policyId: contract.policyId,
         treasury: deployment.treasury,
         networkId: NETWORK_ID,
+        legacy:
+          contract.legacyScriptAddress && contract.legacyPolicyId
+            ? {
+                scriptAddress: contract.legacyScriptAddress,
+                policyId: contract.legacyPolicyId,
+              }
+            : undefined,
       }).refresh();
       const check = await checkPassport(env, events, {
         network: PASSPORT_NET,
-        scriptAddress: contract.scriptAddress,
-        policyId: contract.policyId,
+        scriptAddress: [
+          contract.scriptAddress,
+          ...(contract.legacyScriptAddress
+            ? [contract.legacyScriptAddress]
+            : []),
+        ],
+        policyId: [
+          contract.policyId,
+          ...(contract.legacyPolicyId ? [contract.legacyPolicyId] : []),
+        ],
       });
       setResult({ env, check });
     } catch (e) {

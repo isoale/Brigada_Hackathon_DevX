@@ -172,33 +172,51 @@ export class StreamHistory {
       policyId: string;
       treasury: string;
       networkId: number;
+      /** Streams opened before a v2 redeploy, at the old script address. */
+      legacy?: { scriptAddress: string; policyId: string };
     },
   ) {}
 
-  /** All events, oldest first. */
+  /** All events from every known script version, oldest first. */
   async refresh(): Promise<HistoryEvent[]> {
-    const list: TxRef[] = [];
-    for (let page = 1; page <= 100; page++) {
-      let batch: TxRef[];
-      try {
-        batch = (await this.provider.get(
-          `addresses/${this.opts.scriptAddress}/transactions?count=100&page=${page}&order=asc`,
-        )) as TxRef[];
-      } catch (e) {
-        // An address with no transactions yet is a 404 on Blockfrost.
-        if (page === 1 && /404|not found/i.test(String((e as Error)?.message ?? e))) break;
-        throw e;
+    const sources = [
+      { scriptAddress: this.opts.scriptAddress, policyId: this.opts.policyId },
+      ...(this.opts.legacy ? [this.opts.legacy] : []),
+    ];
+    const all: HistoryEvent[] = [];
+    for (const source of sources) {
+      const list: TxRef[] = [];
+      for (let page = 1; page <= 100; page++) {
+        let batch: TxRef[];
+        try {
+          batch = (await this.provider.get(
+            `addresses/${source.scriptAddress}/transactions?count=100&page=${page}&order=asc`,
+          )) as TxRef[];
+        } catch (e) {
+          // An address with no transactions yet is a 404 on Blockfrost.
+          if (page === 1 && /404|not found/i.test(String((e as Error)?.message ?? e))) break;
+          throw e;
+        }
+        if (!Array.isArray(batch) || batch.length === 0) break;
+        list.push(...batch);
+        if (batch.length < 100) break;
       }
-      if (!Array.isArray(batch) || batch.length === 0) break;
-      list.push(...batch);
-      if (batch.length < 100) break;
+      for (const { tx_hash, block_time } of list) {
+        if (this.seen.has(tx_hash)) continue;
+        const utxos = (await this.provider.get(`txs/${tx_hash}/utxos`)) as ApiTxUtxos;
+        this.seen.set(
+          tx_hash,
+          classifyTx(utxos, Number(block_time) * 1000, {
+            ...this.opts,
+            ...source,
+          }),
+        );
+      }
+      for (const { tx_hash } of list) {
+        all.push(...(this.seen.get(tx_hash) ?? []));
+      }
     }
-    for (const { tx_hash, block_time } of list) {
-      if (this.seen.has(tx_hash)) continue;
-      const utxos = (await this.provider.get(`txs/${tx_hash}/utxos`)) as ApiTxUtxos;
-      this.seen.set(tx_hash, classifyTx(utxos, Number(block_time) * 1000, this.opts));
-    }
-    return list.flatMap(({ tx_hash }) => this.seen.get(tx_hash) ?? []);
+    return all.sort((a, b) => a.time - b.time || a.tx.localeCompare(b.tx));
   }
 }
 

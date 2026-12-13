@@ -2705,6 +2705,14 @@ function Dashboard({
             policyId: session.caudal.policyId,
             treasury: deployment.treasury,
             networkId: NETWORK === "devnet" || NETWORK === "preprod" ? 0 : 1,
+            legacy:
+              session.caudal.legacyScriptAddress &&
+              session.caudal.legacyPolicyId
+                ? {
+                    scriptAddress: session.caudal.legacyScriptAddress,
+                    policyId: session.caudal.legacyPolicyId,
+                  }
+                : undefined,
           })
         : null,
     // One reader per deployment: switching wallets keeps the cache.

@@ -1,7 +1,7 @@
 import { pubKeyAddress, serializeAddressObj, serializeData } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { type ApiTxUtxos, classifyTx, summarize } from "./history.js";
+import { type ApiTxUtxos, classifyTx, StreamHistory, summarize } from "./history.js";
 import { type StreamDatum, streamDatumData } from "./stream.js";
 
 // classifyTx reads a Blockfrost-shaped tx and names what happened to each
@@ -105,5 +105,57 @@ describe("classifyTx", () => {
       closed: 1,
     });
     expect(summarize(events, pkhOf, PKH_R)).toMatchObject({ received: 50_000_000n, claims: 1 });
+  });
+});
+
+
+describe("StreamHistory across a redeploy", () => {
+  const LEGACY_SCRIPT =
+    "addr_test1wz7v8q6xq0m6s5k8g0h3q4v2p9n1r7t6c5e4d3f2a1b0c9d8e7f6g5h4";
+  const LEGACY_POLICY = "7d".repeat(28);
+  const LEGACY_ID = "22".repeat(32);
+  const legacyDatum = datum(0n);
+  const legacyStream = {
+    address: LEGACY_SCRIPT,
+    amount: [
+      { unit: "lovelace", quantity: "103000000" },
+      { unit: LEGACY_POLICY + LEGACY_ID, quantity: "1" },
+    ],
+    inline_datum: serializeData(streamDatumData(legacyDatum), "Mesh"),
+  };
+  const txV2: ApiTxUtxos = {
+    hash: "v2tx",
+    inputs: [io(SENDER, 500_000_000n)],
+    outputs: [stream(0n), io(TREASURY, 1_000_000n)],
+  };
+  const txV1: ApiTxUtxos = {
+    hash: "v1tx",
+    inputs: [{ address: SENDER, amount: [{ unit: "lovelace", quantity: "500000000" }] }],
+    outputs: [legacyStream, io(TREASURY, 1_000_000n)],
+  };
+  const provider = {
+    async get(path: string): Promise<unknown> {
+      if (path.startsWith(`addresses/${SCRIPT}/transactions`)) {
+        return [{ tx_hash: "v2tx", block_time: 2 }];
+      }
+      if (path.startsWith(`addresses/${LEGACY_SCRIPT}/transactions`)) {
+        return [{ tx_hash: "v1tx", block_time: 1 }];
+      }
+      if (path === "txs/v2tx/utxos") return txV2;
+      if (path === "txs/v1tx/utxos") return txV1;
+      throw new Error("404 not found");
+    },
+  };
+
+  it("merges events from v1 and v2, oldest first", async () => {
+    const events = await new StreamHistory(provider, {
+      scriptAddress: SCRIPT,
+      policyId: POLICY,
+      treasury: TREASURY,
+      networkId: 0,
+      legacy: { scriptAddress: LEGACY_SCRIPT, policyId: LEGACY_POLICY },
+    }).refresh();
+    expect(events.map((e) => e.id)).toEqual([LEGACY_ID, ID]);
+    expect(events.map((e) => e.kind)).toEqual(["create", "create"]);
   });
 });

@@ -363,6 +363,13 @@ if (root) {
         policyId: contract.policyId,
         treasury: deployment.treasury,
         networkId,
+        legacy:
+          contract.legacyScriptAddress && contract.legacyPolicyId
+            ? {
+                scriptAddress: contract.legacyScriptAddress,
+                policyId: contract.legacyPolicyId,
+              }
+            : undefined,
       });
       const [streams, settings] = await withTimeout(
         Promise.all([contract.listStreams(), contract.settings()]),
