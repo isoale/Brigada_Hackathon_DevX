@@ -707,6 +707,14 @@ export const EN: Record<string, string> = {
   "Aplicaste: pausa={paused}, fee={fee} bps": "You applied: pause={paused}, fee={fee} bps",
   "Gobernanza": "Governance",
   "en pausa": "paused",
+  "pausa pendiente": "pause pending",
+  "Pausa pendiente": "Pause pending",
+  "La pausa se aplica cuando la red confirma la transacción; esperá unos minutos.":
+    "The pause applies once the network confirms the transaction; wait a few minutes.",
+  "La pausa todavía no se aplicó en la red. Esperá unos minutos y volvé a intentar.":
+    "The pause hasn't been applied on the network yet. Wait a few minutes and try again.",
+  "El mínimo para un pago en ADA es 10 ADA.":
+    "The minimum for an ADA payment is 10 ADA.",
   "Cambio anunciado: pausa={paused}, fee={fee} bps. Aplicable desde {when}.":
     "Change announced: pause={paused}, fee={fee} bps. Applicable from {when}.",
   "Aplicar ahora": "Apply now",
@@ -898,7 +906,7 @@ export const EN: Record<string, string> = {
   "{n} ({active} activos, {closed} cerrados)":
     "{n} ({active} active, {closed} closed)",
   "Empresas que le pagaron": "Employers that paid them",
-  "{from} → {to} ({days} días)": "{from} → {to} ({days} days)",
+  "{from} → {to} ({days})": "{from} → {to} ({days})",
   "Una constancia de lo que ganaste con Caudal, firmada con tu wallet. Sirve para mostrar ingresos (por ejemplo, para alquilar) sin recibos en papel: cualquiera puede comprobarla contra la cadena en ":
     "A record of what you earned with Caudal, signed with your wallet. Use it to show income (for rent, for example) without paper receipts: anyone can check it against the chain at ",
   "Verificar un pasaporte": "Verify a passport",

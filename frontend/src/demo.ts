@@ -22,6 +22,7 @@ import {
   launchSettings,
 } from "../../off-chain/src/index.ts";
 import { DEFAULT_CATEGORIES } from "./payroll";
+import { sample, type SampleStream } from "./demo-samples";
 
 // Simulated demo: while the published site has no contract deployed on a
 // public network, the app runs on an in-memory ledger in the browser.
@@ -269,11 +270,6 @@ const submit = async (built: Signable) => {
  * Launch the protocol on a fresh in-memory chain and fund the three demo
  * roles; then open one stream so the demo has something flowing.
  */
-/** Txs of the payments opened at boot (the tour ignores them). */
-export let sampleTxs: string[] = [];
-/** Streams opened at boot with who they pay and what for. */
-export let sampleStreams: { id: string; worker: string; concept: string }[] = [];
-
 // The demo survives a reload: the ledger (UTxOs and history, never keys) is
 // kept in localStorage. The demo keys are derived from fixed public seeds.
 const STORE = "caudal.sim.v2";
@@ -282,7 +278,7 @@ type Saved = {
   chain: ReturnType<DemoChain["toJSON"]>;
   deployment: CaudalDeployment;
   sampleTxs: string[];
-  sampleStreams: typeof sampleStreams;
+  sampleStreams: SampleStream[];
 };
 
 function save(chain: DemoChain, deployment: CaudalDeployment) {
@@ -290,8 +286,8 @@ function save(chain: DemoChain, deployment: CaudalDeployment) {
     const data: Saved = {
       chain: chain.toJSON(),
       deployment,
-      sampleTxs,
-      sampleStreams,
+      sampleTxs: sample.txs,
+      sampleStreams: sample.streams,
     };
     localStorage.setItem(STORE, JSON.stringify(data));
   } catch {
@@ -318,8 +314,8 @@ export async function bootDemo(deps: {
     if (raw) {
       const saved = JSON.parse(raw) as Saved;
       const chain = DemoChain.fromJSON(saved.chain);
-      sampleTxs = saved.sampleTxs ?? [];
-      sampleStreams = saved.sampleStreams ?? [];
+      sample.txs = saved.sampleTxs ?? [];
+      sample.streams = saved.sampleStreams ?? [];
       chain.onChange = () => save(chain, saved.deployment);
       return { chain, deployment: saved.deployment };
     }
@@ -377,8 +373,8 @@ export async function bootDemo(deps: {
         end,
       });
       await submit(built);
-      sampleTxs.push(built.txHash);
-      sampleStreams.push({ id, worker: who, concept });
+      sample.txs.push(built.txHash);
+      sample.streams.push({ id, worker: who, concept });
     };
     const workerAddr = await worker.getChangeAddress();
     const now = Date.now();

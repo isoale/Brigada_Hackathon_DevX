@@ -40,6 +40,10 @@ export async function downloadReceiptPdf(
   );
   doc.text(t("Trabajador: {address}", { address: workerAddress }), 14, 34);
 
+  const daysLabel = t(
+    metrics.daysCovered === 1 ? "{n} día" : "{n} días",
+    { n: metrics.daysCovered },
+  );
   const rows: [string, string][] = [
     [t("Ganado en el período"), ada(metrics.earned)],
     [t("Ya cobrado"), ada(metrics.settled)],
@@ -53,7 +57,7 @@ export async function downloadReceiptPdf(
     [t("Empresas que le pagaron"), String(metrics.employers)],
     [
       t("Período"),
-      `${day(metrics.firstPayment)} → ${day(metrics.lastPayment)} (${t("{n} días", { n: metrics.daysCovered })})`,
+      `${day(metrics.firstPayment)} → ${day(metrics.lastPayment)} (${daysLabel})`,
     ],
   ];
 

@@ -10,8 +10,39 @@ import Layout from "../layouts/Layout.astro";
   <main class="landing" style="min-height: 100dvh; display: grid; place-items: center; padding: 24px">
     <div class="neon-frame hud-corners lsection-panel" style="max-width: 560px">
       <h1>404</h1>
-      <p class="muted">La página que buscás no existe o cambió de lugar.</p>
-      <p><a class="link" href="/">Volver a la portada</a></p>
+      <p class="muted" data-404-msg>
+        La página que buscás no existe o cambió de lugar.
+      </p>
+      <p>
+        <a class="link" href="/" data-404-home>Volver a la portada</a>
+      </p>
     </div>
   </main>
 </Layout>
+
+<script is:inline>
+  // El hosting estático sirve el mismo 404.html para cualquier ruta: el
+  // idioma se decide en el cliente, sin dejar de ser español por defecto.
+  (function () {
+    if (location.pathname.indexOf("/en/") !== 0) return;
+    document.documentElement.lang = "en";
+    document.title = "Caudal · page not found";
+    var description = document.querySelector('meta[name="description"]');
+    if (description) {
+      description.setAttribute(
+        "content",
+        "The page you are looking for does not exist.",
+      );
+    }
+    var message = document.querySelector("[data-404-msg]");
+    if (message) {
+      message.textContent =
+        "The page you are looking for does not exist or moved.";
+    }
+    var home = document.querySelector("[data-404-home]");
+    if (home) {
+      home.textContent = "Back to the landing page";
+      home.setAttribute("href", "/en/");
+    }
+  })();
+</script>

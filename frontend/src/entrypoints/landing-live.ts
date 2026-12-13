@@ -1,5 +1,6 @@
-import type { StreamHistory } from "../../../off-chain/src/index.ts";
+import type { StreamHistory } from "../../../off-chain/src/history.ts";
 import { accruedPaused, formatAda } from "../lib/format";
+import { setFormatLocale } from "../lib/locale";
 import { landingCopy, type Lang } from "../landing-copy";
 import type { NetworkName } from "../network-env";
 
@@ -18,6 +19,7 @@ type Stream = {
     end: number;
     assetPolicy: string;
     assetName: string;
+    deposit: bigint;
     pausedSince: number;
     pausedTotal: number;
   };
@@ -56,6 +58,10 @@ if (root) {
   const netHuman = root.dataset.netHuman ?? "Cardano Preprod";
   const netPretty = root.dataset.netPretty ?? "Preprod";
 
+  // `formatAda` lee un locale global; sin esto la landing inglesa formateaba
+  // los importes en vivo con coma decimal y punto de miles (es-AR).
+  setFormatLocale(lang);
+
   const t = landingCopy(lang, {
     sim,
     network,
@@ -65,6 +71,7 @@ if (root) {
     demoOnDemand,
   });
 
+  const appHref = `${lang === "en" ? "/en" : ""}/app${sim ? "?demo" : ""}`;
   const card = root.querySelector<HTMLElement>("[data-live-card]");
   const statusText = root.querySelector<HTMLElement>("[data-live-status]");
   const externalRetry = root.querySelector<HTMLButtonElement>(
@@ -73,6 +80,7 @@ if (root) {
   const dot = root.querySelector<HTMLElement>("[data-live-dot]");
   const offlineNote = root.querySelector<HTMLElement>("[data-live-offline]");
   const pendingNote = root.querySelector<HTMLElement>("[data-live-pending]");
+  const announcer = root.querySelector<HTMLElement>("[data-live-announcer]");
 
   const text = (selector: string, value: string) => {
     document
@@ -95,6 +103,7 @@ if (root) {
   let poll: ReturnType<typeof setInterval> | undefined;
   let tick: ReturnType<typeof setInterval> | undefined;
   let lastKey = "";
+  let announced = "";
   let history: StreamHistory | null = null;
   let historyBusy = false;
   let historyAt = 0;
@@ -109,6 +118,24 @@ if (root) {
     if (dot) dot.hidden = state !== "ok";
     if (externalRetry) externalRetry.hidden = state !== "error";
   };
+
+  // Anunciamos solo cambios de estado, no cada tick del saldo: la tarjeta se
+  // reescribe cada 250 ms y un `aria-live` ahí satura a los lectores.
+  const announce = (state: "offline" | "loading" | "error" | "ok") => {
+    if (!announcer || state === announced) return;
+    announced = state;
+    announcer.textContent =
+      state === "ok"
+        ? t.liveReady
+        : state === "error"
+          ? t.errTitle
+          : state === "loading"
+            ? t.loading
+            : t.soon;
+  };
+
+  const pauseActive = (stream: Stream, at: number) =>
+    stream.datum.pausedSince > 0 && at >= stream.datum.pausedSince;
 
   const skeleton = () => `
     <div class="lc-skeleton" aria-busy="true">
@@ -160,7 +187,7 @@ if (root) {
           <div class="small muted">${t.claimed}</div>
           <b data-live-claimed></b>
         </div>
-        <span class="lclaim-fake" aria-hidden="true">${t.claimMock}</span>
+        <a class="lclaim-fake" href="${appHref}">${t.claimMock}</a>
       </div>
       <p class="small muted lcard-foot">${sim ? t.footSim : t.footReal}</p>
     </div>`;
@@ -227,7 +254,10 @@ if (root) {
         stream.datum.assetPolicy === "" && stream.datum.assetName === "",
     ) ?? [];
     const flowing = ada.filter(
-      (stream) => now >= stream.datum.start && now < stream.datum.end,
+      (stream) =>
+        now >= stream.datum.start &&
+        now < stream.datum.end &&
+        !pauseActive(stream, now),
     );
     const featured = [...flowing].sort(
       (a, b) => b.datum.end - a.datum.end,
@@ -257,8 +287,12 @@ if (root) {
     }
     if (featured) updateFeatured(featured);
 
+    // Igual que la app: el lovelace del contrato incluye el depósito de 3 ADA
+    // que vuelve al cerrar. Antes la landing mostraba 3 ADA menos por pago.
     const locked = ada.reduce(
-      (sum, stream) => sum + (stream.datum.total - stream.datum.withdrawn),
+      (sum, stream) =>
+        sum +
+        (stream.datum.total - stream.datum.withdrawn + stream.datum.deposit),
       0n,
     );
     const perHour = flowing.reduce(
@@ -269,7 +303,8 @@ if (root) {
       0n,
     );
     const dash = "—";
-    stat("active", live ? String(ada.length) : dash);
+    // La app cuenta todos los pagos vivos, no solo los de ADA.
+    stat("active", live ? String(live.streams.length) : dash);
     stat("locked", live ? formatAda(locked, 2) : dash);
     stat("flow", live ? `${formatAda(perHour, 2)} ${t.perHour}` : dash);
     stat(
@@ -325,6 +360,7 @@ if (root) {
     }
     if (dot) dot.hidden = status !== "ok";
     if (externalRetry) externalRetry.hidden = status !== "error";
+    announce(status);
   };
 
   const load = async () => {

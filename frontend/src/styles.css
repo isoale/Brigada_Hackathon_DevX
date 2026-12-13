@@ -141,6 +141,19 @@ body {
   outline-offset: 2px;
 }
 
+/* Texto solo para lectores de pantalla. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 code,
 pre {
   font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
@@ -504,6 +517,38 @@ button:disabled {
   background: transparent;
 }
 
+/* Los anchors no heredan el reset de `button`: sin esto el switch EN/ES y
+   "Excel de ejemplo" quedan con el azul y el subrayado del navegador. */
+a.btn-ghost {
+  color: var(--ink);
+  text-decoration: none;
+  font: inherit;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+a.btn-a {
+  color: var(--ink);
+  text-decoration: none;
+}
+a.btn-ghost:hover {
+  color: var(--accent);
+  background: var(--surface-2);
+}
+
+a.btn-ghost.small {
+  min-width: 32px;
+  min-height: 32px;
+}
+.top .btn-ghost.small,
+.ep-top .btn-ghost.small {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
 .btn-outline {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -744,7 +789,8 @@ input.valid {
   background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
-.pill-programado {
+.pill-programado,
+.pill-pausa-pendiente {
   color: var(--warn);
   border-color: color-mix(in srgb, var(--warn) 40%, transparent);
   background: color-mix(in srgb, var(--warn) 8%, transparent);
@@ -3389,7 +3435,7 @@ a.brand {
   background: transparent;
 }
 
-.landing a:not(.btn-primary):not(.btn-outline) {
+.landing a:not(.btn-primary):not(.btn-outline):not(.lclaim-fake) {
   color: inherit;
 }
 
@@ -3824,11 +3870,15 @@ html[data-theme="light"] .lhero h1 {
   color: var(--on-money);
   font-size: 13px;
   font-weight: 700;
+  text-decoration: none;
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--money) 30%, transparent),
     0 0 28px -10px var(--glow-money);
-  pointer-events: none;
   user-select: none;
+}
+
+.lclaim-fake:hover {
+  filter: brightness(1.06);
 }
 
 .lstatus {
@@ -4044,6 +4094,7 @@ html.has-js [data-word].is-lit {
   justify-content: space-between;
   gap: 16px;
   align-items: center;
+  min-height: 32px;
 }
 
 .faq summary::after {
@@ -4071,6 +4122,21 @@ html.has-js [data-word].is-lit {
 .ltech summary {
   cursor: pointer;
   font-weight: 600;
+  padding: 6px 0;
+}
+
+.lstatus a.link,
+.lfoot a.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+@media (max-width: 640px) {
+  .faq summary,
+  .ltech summary {
+    min-height: 44px;
+  }
 }
 
 .lcta {
@@ -4404,6 +4470,12 @@ html.is-locked {
   margin: 0 0 8px;
 }
 
+/* Al abrir el formulario desde el tour, el borde superior tiene que quedar
+   visible: `block: "center"` lo cortaba en viewports bajos. */
+#crear-pago {
+  scroll-margin-top: 16px;
+}
+
 #crear-pago.flash > * {
   animation: caudal-flash 1.2s ease-out 2;
   border-radius: 16px;
@@ -4616,6 +4688,65 @@ html.is-locked {
   .ep-pair {
     grid-template-columns: 1fr;
   }
+
+  /* Mobile: el selector de billeteras y el nav pasan a filas compactas
+     scrolleables; antes empujaban el saludo casi una pantalla entera. */
+  .sidenav .mode {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .roles {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .role-card {
+    flex: 0 0 auto;
+    width: 240px;
+    max-width: 82vw;
+  }
+  .roles-note {
+    display: none;
+  }
+  .sidenav nav {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    width: 100%;
+  }
+  .sidenav nav button {
+    white-space: nowrap;
+  }
+  .nav-bottom {
+    width: 100%;
+    margin-top: 0;
+  }
+  .top {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+  .netpill-long {
+    display: none;
+  }
+  .walletchip {
+    padding: 5px 8px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .walletchip span {
+    display: none;
+  }
+  .walletchip b {
+    font-size: 12px;
+  }
+  .top-right {
+    gap: 4px;
+  }
+  .top-right .btn-outline,
+  .top-right .btn-primary {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
 }
 
 @media (max-width: 720px) {
@@ -4648,14 +4779,78 @@ html.is-locked {
   }
 }
 
-/* Sin CTA en tablet: los links y los controles nunca se pisan. */
-@media (max-width: 960px) {
+/* El CTA se oculta recién cuando el menú compacto reemplaza a los links;
+   entre 861 y 960 px todavía hay espacio para los dos. */
+@media (max-width: 860px) {
   .lnav .lnav-cta {
     display: none;
   }
 }
 
-@media (max-width: 380px) {
+/* Menú compacto cuando el nav no tiene espacio para los links. */
+.lnav-menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.lnav-menu-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+.lnav-menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.lnav-menu-panel[hidden] {
+  display: none;
+}
+.lnav-menu-panel a:not(.btn-primary) {
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 15px;
+}
+.lnav-menu-panel a:not(.btn-primary):hover {
+  background: var(--surface-2);
+}
+.lnav .lnav-menu-panel .lnav-cta {
+  display: inline-flex;
+  min-width: 0;
+  margin-top: 4px;
+  justify-content: center;
+}
+
+@media (max-width: 860px) {
+  .lnav-menu-toggle {
+    display: inline-flex;
+  }
+}
+
+@media (min-width: 861px) {
+  .lnav-menu-panel {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
   .lnav-start .netbadge {
     display: none;
   }

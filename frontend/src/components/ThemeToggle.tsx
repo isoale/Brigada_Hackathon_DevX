@@ -19,6 +19,7 @@ export function ThemeToggle({
       className={`theme-toggle ${className}`.trim()}
       onClick={toggle}
       aria-label={label}
+      aria-pressed={!dark}
       title={label}
     >
       {dark ? (

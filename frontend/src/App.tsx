@@ -582,18 +582,67 @@ function ReviewModal({
   onClose: () => void;
 }) {
   const { t } = useAppLang();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const done = (ok: boolean) => {
     req.resolve(ok);
     onClose();
   };
-  // Keyboard: Escape backs out (same as "Volver"), never signs.
+  // Foco atrapado dentro del diálogo y fondo inerte: con `aria-modal` solo,
+  // Tab se escapaba a la barra lateral y a la página de atrás.
   useEffect(() => {
+    const node = dialogRef.current;
+    if (!node) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const backdrop = node.parentElement;
+    const inertTargets = backdrop?.parentElement
+      ? Array.from(backdrop.parentElement.children).filter(
+          (el) => el !== backdrop,
+        )
+      : [];
+    for (const el of inertTargets) el.setAttribute("inert", "");
+    node.focus();
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") done(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        done(false);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const focusables = Array.from(
+        node.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      if (
+        e.shiftKey &&
+        (document.activeElement === first || document.activeElement === node)
+      ) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      } else if (!node.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      for (const el of inertTargets) el.removeAttribute("inert");
+      previous?.focus?.();
+    };
+    // Se monta una vez por revisión; `done` usa req/onClose del cierre actual.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div
       className="modal-back"
@@ -601,7 +650,7 @@ function ReviewModal({
       aria-modal="true"
       aria-label={req.title}
     >
-      <div className="modal">
+      <div className="modal" ref={dialogRef} tabIndex={-1}>
         <h3>{req.title}</h3>
         <p className="small muted">
           {t(
@@ -660,7 +709,6 @@ function ReviewModal({
             className={req.danger ? "btn-danger strong" : "btn-primary"}
             onClick={() => done(true)}
             disabled={req.fee === null}
-            autoFocus
           >
             {req.confirm}
           </button>
@@ -2207,7 +2255,11 @@ function rate(s: Stream): number {
 }
 
 function flowingAt(s: Stream, now: number): boolean {
-  return now >= s.datum.start && now < s.datum.end;
+  return (
+    now >= s.datum.start &&
+    now < s.datum.end &&
+    !(s.datum.pausedSince > 0 && now >= s.datum.pausedSince)
+  );
 }
 
 function timeLeft(ms: number): string {
@@ -3090,7 +3142,9 @@ function Dashboard({
         if (Date.now() - at < 8000) setTimeout(find, 250);
         return;
       }
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      // `center` recortaba el encabezado y el primer campo cuando el
+      // formulario es más alto que el viewport (mobile y tablets).
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
       el.classList.remove("flash");
       void el.offsetWidth;
       el.classList.add("flash");
@@ -3464,7 +3518,9 @@ function Dashboard({
             {SIM ? (
               <>
                 <b>DEMO</b>
-                {t(" · simulación local, no publica transacciones")}
+                <span className="netpill-long">
+                  {t(" · simulación local, no publica transacciones")}
+                </span>
               </>
             ) : (
               <>
@@ -3662,8 +3718,14 @@ function Dashboard({
                 <DistributionBar
                   segments={[
                     {
-                      label: t("Bloqueado"),
-                      value: m.payLocked,
+                      // `payLocked` es todo el lovelace del contrato e incluye
+                      // lo disponible y los depósitos; para que la barra no
+                      // sume dos veces, mostramos las tres partes disjuntas.
+                      label: t("Sin devengar"),
+                      value:
+                        m.payLocked - m.payAvailable - m.payDeposits > 0n
+                          ? m.payLocked - m.payAvailable - m.payDeposits
+                          : 0n,
                       color: "var(--accent)",
                     },
                     {
@@ -3672,8 +3734,8 @@ function Dashboard({
                       color: "var(--money)",
                     },
                     {
-                      label: t("Pagado"),
-                      value: acct.paidToWorkers,
+                      label: t("Depósito"),
+                      value: m.payDeposits,
                       color: "var(--faint)",
                     },
                   ]}
@@ -5037,6 +5099,10 @@ function CreateStream({
   // el costo de red son lovelace.
   const needed = deposit + 2n * ADA + (isAda ? total + fee : 0n);
   const short = balance !== null && balance < needed;
+  // La guía pública promete un mínimo de 10 ADA para pagos en ADA. El
+  // contrato acepta cualquier total > 0; el piso es de producto.
+  const minTotal = isAda ? 10n * ADA : 0n;
+  const tooSmall = isAda && total > 0n && total < minTotal;
   const perHour =
     durationMs > 0 ? (Number(total) / 10 ** dec / durationMs) * 3_600_000 : 0;
   const startMs = scheduled && startAt ? new Date(startAt).getTime() : null;
@@ -5379,6 +5445,12 @@ function CreateStream({
 
         {isAda && <FeeExamples feeBps={config.feeBps} />}
 
+        {tooSmall && (
+          <div className="hint-warn small">
+            {t("El mínimo para un pago en ADA es 10 ADA.")}
+          </div>
+        )}
+
         {short && (
           <div className="hint-warn small">
             {t("No te alcanza: tenés {have} ADA y necesitás ≈ {need}.", {
@@ -5404,6 +5476,7 @@ function CreateStream({
             durationMs <= 0 ||
             assetError !== null ||
             short ||
+            tooSmall ||
             badStart
           }
           onClick={submit}
@@ -5465,18 +5538,29 @@ function StreamCard({
   const pkh = session?.pkh ?? "";
   const isRecipient = !!pkh && paymentKeyHash(d.recipient) === pkh;
   const isSender = !!pkh && paymentKeyHash(d.sender) === pkh;
-  const isPaused = d.pausedSince > 0;
+  // La pausa se firma con `paused_since` en el upper bound de la transacción
+  // (2 min): hasta que la red llega a ese instante, el reloj sigue corriendo.
+  const pauseScheduled = d.pausedSince > 0;
+  const pauseActive = pauseScheduled && now >= d.pausedSince;
   const pausedMs =
-    d.pausedTotal + (isPaused ? Math.max(0, now - d.pausedSince) : 0);
+    d.pausedTotal + (pauseScheduled ? Math.max(0, now - d.pausedSince) : 0);
   const effectiveEnd = d.end + pausedMs;
   const done = flowed >= d.total;
   const status = done
     ? "terminado"
     : now < d.start
       ? "programado"
-      : isPaused
-        ? "en pausa"
-        : "activo";
+      : pauseActive
+        ? "en-pausa"
+        : pauseScheduled
+          ? "pausa-pendiente"
+          : "activo";
+  const statusLabel =
+    status === "en-pausa"
+      ? t("en pausa")
+      : status === "pausa-pendiente"
+        ? t("pausa pendiente")
+        : t(status);
   const perHour =
     (Number(d.total) / 10 ** dec / (d.end - d.start)) * 3_600_000;
   const [open, setOpen] = useState(false);
@@ -5800,19 +5884,27 @@ function StreamCard({
           stream.scriptVersion !== 1 && (
           <button
             className="btn-text"
-            disabled={disabled}
-            onClick={isPaused ? resume : pause}
+            disabled={disabled || (pauseScheduled && !pauseActive)}
+            onClick={pauseActive ? resume : pause}
             title={
-              isPaused
+              pauseActive
                 ? t(
                     "Vuelve a fluir desde donde quedó; el final se corre por el tiempo pausado.",
                   )
-                : t(
-                    "Congela el reloj. El trabajador conserva lo devengado y puede cobrarlo.",
-                  )
+                : pauseScheduled
+                  ? t(
+                      "La pausa se aplica cuando la red confirma la transacción; esperá unos minutos.",
+                    )
+                  : t(
+                      "Congela el reloj. El trabajador conserva lo devengado y puede cobrarlo.",
+                    )
             }
           >
-            {isPaused ? t("Reanudar") : t("Pausar")}
+            {pauseActive
+              ? t("Reanudar")
+              : pauseScheduled
+                ? t("Pausa pendiente")
+                : t("Pausar")}
           </button>
         )}
         <span className="grow" />
@@ -5833,7 +5925,7 @@ function StreamCard({
         {isSender && !isRecipient && available > 0n && (
           <small className="muted">{t("cobra el trabajador")}</small>
         )}
-        <span className={`pill pill-${status}`}>{t(status)}</span>
+        <span className={`pill pill-${status}`}>{statusLabel}</span>
         {isRecipient && (
           <button
             className="btn-primary"

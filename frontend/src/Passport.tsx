@@ -58,6 +58,10 @@ function useDay() {
 function MetricsTable({ m }: { m: PassportMetrics }) {
   const { t } = useAppLang();
   const day = useDay();
+  const daysLabel = t(
+    m.daysCovered === 1 ? "{n} día" : "{n} días",
+    { n: m.daysCovered },
+  );
   const rows: [string, string][] = [
     [t("Ganado en el período"), ada(m.earned)],
     [t("Ya cobrado"), ada(m.settled)],
@@ -75,10 +79,10 @@ function MetricsTable({ m }: { m: PassportMetrics }) {
     [t("Empresas que le pagaron"), String(m.employers)],
     [
       t("Período"),
-      t("{from} → {to} ({days} días)", {
+      t("{from} → {to} ({days})", {
         from: day(m.firstPayment),
         to: day(m.lastPayment),
-        days: m.daysCovered,
+        days: daysLabel,
       }),
     ],
   ];

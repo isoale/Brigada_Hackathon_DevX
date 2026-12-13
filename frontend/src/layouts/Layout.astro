@@ -17,6 +17,10 @@ const {
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site ?? Astro.url);
+const socialImage = new URL(
+  lang === "en" ? "/og-en.png" : "/og.png",
+  Astro.site ?? Astro.url,
+).href;
 const basePath = Astro.url.pathname;
 const enPath =
   lang === "en"
@@ -45,10 +49,22 @@ const esPath =
     {!noindex && <link rel="alternate" hreflang="en" href={new URL(enPath, canonical)} />}
     {!noindex && <link rel="alternate" hreflang="x-default" href={new URL(esPath, canonical)} />}
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Caudal" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:locale" content={lang === "en" ? "en_US" : "es_AR"} />
+    <meta property="og:image" content={socialImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content={lang === "en" ? "Caudal: pay that flows second by second" : "Caudal: sueldos que fluyen segundo a segundo"}
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={socialImage} />
     <meta name="theme-color" content="#000000" />
     {noindex ? <meta name="robots" content="noindex" /> : null}
 

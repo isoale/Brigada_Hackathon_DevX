@@ -23,6 +23,8 @@ export function landingCopy(lang: Lang, ctx: LandingCtx) {
   const { sim, network, netHuman, netPretty, hasReal, demoOnDemand } = ctx;
   const es = {
     skip: "Saltar al contenido",
+    navLabel: "Principal",
+    menuLabel: "Abrir menú",
     navHow: "Cómo funciona",
     navSec: "Seguridad",
     navFaq: "Preguntas",
@@ -58,6 +60,7 @@ export function landingCopy(lang: Lang, ctx: LandingCtx) {
     simChip: "simulado",
     liveChip: "en vivo",
     liveTitle: sim ? "Pago de ejemplo" : `Pago real en ${netPretty}`,
+    liveReady: "Datos en vivo actualizados.",
     accruing: "devengando",
     onlyWorker: "solo puede cobrarlo el trabajador, desde su wallet",
     availableNow: "Disponible ahora",
@@ -161,6 +164,8 @@ export function landingCopy(lang: Lang, ctx: LandingCtx) {
 
   const en: typeof es = {
     skip: "Skip to content",
+    navLabel: "Main",
+    menuLabel: "Open menu",
     navHow: "How it works",
     navSec: "Security",
     navFaq: "FAQ",
@@ -195,6 +200,7 @@ export function landingCopy(lang: Lang, ctx: LandingCtx) {
     simChip: "simulated",
     liveChip: "live",
     liveTitle: sim ? "Sample payment" : `Real payment on ${netPretty}`,
+    liveReady: "Live data updated.",
     accruing: "accruing",
     onlyWorker: "only the worker can claim it, from their wallet",
     availableNow: "Available now",

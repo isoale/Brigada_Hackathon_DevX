@@ -2,6 +2,7 @@
  * Precio de ADA en moneda local, con caché corta y degradado silencioso.
  * No bloquea la app: si el proveedor falla, simplemente no se muestra.
  */
+import { formatLocale } from "./locale.ts";
 
 export type FiatRate = {
   usd: number;
@@ -76,15 +77,14 @@ export function formatFiat(
   if (!rate) return null;
   const value = adaFromLovelace(lovelace) * rate[currency];
   if (!Number.isFinite(value)) return null;
+  // El locale activo decide los separadores; el código de moneda evita que
+  // USD y ARS salgan ambos como "$" (en la app EN era "$8.34 · $ 13.610,30").
   try {
-    return new Intl.NumberFormat(
-      currency === "ars" ? "es-AR" : "en-US",
-      {
-        style: "currency",
-        currency: currency === "ars" ? "ARS" : "USD",
-        maximumFractionDigits: 2,
-      },
-    ).format(value);
+    const amount = new Intl.NumberFormat(formatLocale(), {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+    return `${currency === "usd" ? "US$" : "ARS"} ${amount}`;
   } catch {
     return null;
   }

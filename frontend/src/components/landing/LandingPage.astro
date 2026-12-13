@@ -46,9 +46,10 @@ const explorer =
 
 const locale = lang === "en" ? "en-US" : "es-AR";
 const bps = 30;
-const fee = `${(bps / 100).toLocaleString(locale, {
+const feePlain = `${(bps / 100).toLocaleString(locale, {
   maximumFractionDigits: 2,
-})} % (${t.minFee})`;
+})} %`;
+const fee = `${feePlain} (${t.minFee})`;
 const share = (adaAmount: number) =>
   `${(
     (Math.max((adaAmount * bps) / 10_000, 1) / adaAmount) *
@@ -78,7 +79,7 @@ const faqs = [
   { q: t.q1, a: t.a1 },
   { q: t.q2, a: t.a2 },
   { q: t.q3, a: t.a3 },
-  { q: t.q4, a: t.a4(fee, feeSmall) },
+  { q: t.q4, a: t.a4(feePlain, feeSmall) },
   { q: t.q5, a: t.a5 },
   { q: t.q6, a: t.a6 },
 ];
@@ -98,7 +99,7 @@ const faqs = [
   <CursorGlow />
   <a class="skip" href="#main">{t.skip}</a>
 
-  <nav class="lnav neon-pill" aria-label="Principal">
+  <nav class="lnav neon-pill" aria-label={t.navLabel}>
     <div class="lnav-start">
       <a href="#top" class="lnav-brand">
         <CaudalLogo markClassName="brand-mark" wordmarkClassName="lnav-brand-word" />
@@ -131,6 +132,7 @@ const faqs = [
         class="theme-toggle"
         data-theme-toggle
         aria-label={t.themeToggle}
+        aria-pressed="false"
         title={t.themeToggle}
       >
         <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -142,10 +144,29 @@ const faqs = [
         </svg>
       </button>
       <a href={appHref} class="btn-primary lnav-cta">{t.navCta}</a>
+      <button
+        type="button"
+        class="lnav-menu-toggle"
+        data-lnav-menu
+        aria-controls="lnav-menu"
+        aria-expanded="false"
+        aria-label={t.menuLabel}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      </button>
+    </div>
+    <div id="lnav-menu" class="lnav-menu-panel" hidden>
+      <a href="#como">{t.navHow}</a>
+      <a href="#seguridad">{t.navSec}</a>
+      <a href="#preguntas">{t.navFaq}</a>
+      <a href={docsHref}>{t.navDocs}</a>
+      <a href={appHref} class="btn-primary lnav-cta">{t.navCta}</a>
     </div>
   </nav>
 
-  <main id="main">
+  <main id="main" tabindex="-1">
     <section class="hero-stage" id="top">
       <FlowField />
       <div class="lhero">
@@ -193,7 +214,7 @@ const faqs = [
               <div class="tilt-glare" aria-hidden="true"></div>
               <div class="tilt-clip" aria-hidden="true"><div class="scanline"></div></div>
               <div class="tilt-layer" data-depth="12">
-                <div data-live-card aria-live="polite">
+                <div data-live-card>
                   <div class="lc-skeleton" aria-busy="true">
                     <div class="lcard-head">
                       <div class="lc-skeleton-head">
@@ -211,6 +232,7 @@ const faqs = [
                     <p class="small muted lc-skeleton-note">{t.loading}</p>
                   </div>
                 </div>
+                <span class="sr-only" data-live-announcer aria-live="polite"></span>
               </div>
             </div>
           </div>
@@ -218,7 +240,7 @@ const faqs = [
       </div>
     </section>
 
-    <div class="lstatus small" aria-live="polite">
+    <div class="lstatus small">
       <span>
         <span class="dot dot-live" data-live-dot hidden></span>
         <span data-live-status>{t.loading}</span>
@@ -261,7 +283,7 @@ const faqs = [
     <p class="lpending" data-live-offline hidden>{t.offline}</p>
     <p class="hint-warn small lpending" data-live-pending hidden></p>
 
-    <section class="ltagline" aria-label={t.tagline}>
+    <section class="ltagline">
       <p data-tagline>
         {t.tagline.split(" ").map((word, index) => (
           <span class="ltagline-word" data-word data-word-delay={index}>
@@ -412,6 +434,13 @@ const faqs = [
   const themeButton = document.querySelector<HTMLButtonElement>(
     "[data-theme-toggle]",
   );
+  const syncThemeButton = () => {
+    themeButton?.setAttribute(
+      "aria-pressed",
+      String(document.documentElement.dataset.theme === "light"),
+    );
+  };
+  syncThemeButton();
   themeButton?.addEventListener("click", () => {
     const next =
       document.documentElement.dataset.theme === "light" ? "dark" : "light";
@@ -423,8 +452,39 @@ const faqs = [
     document.documentElement.dataset.theme = next;
     const meta = document.querySelector('meta[name="theme-color"]');
     meta?.setAttribute("content", next === "light" ? "#f5f7f7" : "#000000");
+    syncThemeButton();
     window.dispatchEvent(new CustomEvent("caudal:theme", { detail: next }));
   });
+
+  // Menú de navegación en tablet/mobile. En desktop los links ya están
+  // visibles y el botón queda oculto por CSS.
+  const menuButton = document.querySelector<HTMLButtonElement>(
+    "[data-lnav-menu]",
+  );
+  const menuPanel = document.getElementById("lnav-menu");
+  if (menuButton && menuPanel) {
+    const setMenu = (open: boolean, restore = false) => {
+      menuButton.setAttribute("aria-expanded", String(open));
+      menuPanel.hidden = !open;
+      if (!open && restore) menuButton.focus();
+    };
+    menuButton.addEventListener("click", () => {
+      setMenu(menuButton.getAttribute("aria-expanded") !== "true");
+    });
+    menuPanel.addEventListener("click", (event) => {
+      if ((event.target as Element).closest("a")) setMenu(false);
+    });
+    document.addEventListener("click", (event) => {
+      if (menuPanel.hidden) return;
+      const target = event.target as Node;
+      if (!menuPanel.contains(target) && !menuButton.contains(target)) {
+        setMenu(false);
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !menuPanel.hidden) setMenu(false, true);
+    });
+  }
 
   // Barra de progreso de lectura.
   let progressFrame = 0;

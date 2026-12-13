@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /app/
+Disallow: /en/app
+Disallow: /en/app/
+Disallow: /unirme
+Disallow: /en/unirme
+Disallow: /pasaporte
+Disallow: /en/pasaporte
+
+Sitemap: https://brigada-hackathon-dev-x.vercel.app/sitemap.xml

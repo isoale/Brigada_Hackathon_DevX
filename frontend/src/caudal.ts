@@ -23,7 +23,8 @@ import {
   KoiosHistorySource,
   ProtocolSettings,
 } from "../../off-chain/src/index.ts";
-import { bootDemo, type DemoChain, sampleStreams, sampleTxs } from "./demo";
+import type { DemoChain } from "./demo";
+import { sample } from "./demo-samples";
 import { type Lang, translate } from "./i18n";
 import { decimalSeparator, formatLocale } from "./lib/locale";
 import {
@@ -35,9 +36,9 @@ import {
 } from "./network-env";
 
 /** Txs of the payments the demo opens at boot. */
-export const demoSampleTxs = () => sampleTxs;
+export const demoSampleTxs = () => sample.txs;
 /** The demo's pre-opened streams, with who they pay and what for. */
-export const demoSampleStreams = () => sampleStreams;
+export const demoSampleStreams = () => sample.streams;
 
 // Browser wiring: which chain, which provider, which wallet. Everything that
 // builds transactions lives in ../off-chain/src and is shared with the CLI.
@@ -74,6 +75,9 @@ let sim: { chain: DemoChain; deployment: CaudalDeployment } | null = null;
 /** Boot the simulated demo (no-op unless SIM). */
 export async function setupDemo(): Promise<void> {
   if (!SIM || sim) return;
+  // El demo pesa (Mesh/Serialization); la landing real no lo necesita solo
+  // para leer cifras en vivo, así que se carga únicamente con `?demo`.
+  const { bootDemo } = await import("./demo");
   sim = await bootDemo({
     words: ensureDemoMnemonic,
     network: (chain) => resolveNetwork(chain as never),
@@ -456,6 +460,10 @@ export function friendlyError(e: unknown, lang: Lang = "es"): string {
     return t("La dirección del trabajador no es válida.");
   if (/Settings UTxO not found/i.test(raw))
     return t("No encuentro el protocolo en esta red. ¿Se reinició el devnet? Corré settings-init de nuevo.");
+  if (/chain time is before the pause|before the pause/i.test(raw))
+    return t(
+      "La pausa todavía no se aplicó en la red. Esperá unos minutos y volvé a intentar.",
+    );
   if (/Network Error|ECONNREFUSED|Failed to fetch/i.test(raw))
     return t("No hay conexión con la red. ¿Está corriendo `just devnet`?");
   return raw.length > 260 ? `${raw.slice(0, 260)}…` : raw;
