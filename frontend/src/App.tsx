@@ -3643,9 +3643,7 @@ function Dashboard({
                             "{amount} ADA de sueldos por {period}. Pagás a todo el equipo desde una sola pantalla.",
                             {
                               amount: formatAda(payrollSummary.total, 2),
-                              period: t(
-                                payrollSummary.period.toLowerCase(),
-                              ),
+                              period: payrollSummary.period,
                             },
                           )
                         : t(
@@ -3806,19 +3804,22 @@ function Dashboard({
                   className={hist === "history" ? "on" : ""}
                   onClick={() => setHist("history")}
                 >
-                  Movimientos ({history.length})
+                  {t("Movimientos ({n})", { n: history.length })}
                 </button>
                 <button
                   className={hist === "feed" ? "on" : ""}
                   onClick={() => setHist("feed")}
                 >
-                  Actividad en vivo
+                  {t("Actividad en vivo")}
                 </button>
                 <button
                   className={hist === "log" ? "on" : ""}
                   onClick={() => setHist("log")}
                 >
-                  Log técnico{logErrors > 0 ? ` (${logErrors} errores)` : ""}
+                  {t("Log técnico")}
+                  {logErrors > 0
+                    ? t(" ({n} errores)", { n: logErrors })
+                    : ""}
                 </button>
               </div>
               {hist === "history" && (
@@ -3835,8 +3836,9 @@ function Dashboard({
                 <div className="scroll">
                   {feed.length === 0 && (
                     <p className="muted small">
-                      Acá aparecen, apenas los ve la cadena, los depósitos, los
-                      cobros, las cancelaciones y los cambios del protocolo.
+                      {t(
+                        "Acá aparecen, apenas los ve la cadena, los depósitos, los cobros, las cancelaciones y los cambios del protocolo.",
+                      )}
                     </p>
                   )}
                   <ul className="log">
@@ -3846,9 +3848,7 @@ function Dashboard({
                         <div>
                           <span>{l.text}</span>
                           <small className="muted">
-                            {new Date(l.at).toLocaleTimeString("es-AR", {
-                              hour12: false,
-                            })}
+                            {timeOf(l.at)}
                             {l.tx && (
                               <>
                                 {" "}
@@ -3866,12 +3866,12 @@ function Dashboard({
                 <>
                   {logErrors > 0 && (
                     <p className="small muted">
-                      {logErrors} errores en esta visita.{" "}
+                      {t("{n} errores en esta visita. ", { n: logErrors })}
                       <button
                         className="btn-link"
                         onClick={() => setLogSince(Date.now())}
                       >
-                        marcar como vistos
+                        {t("marcar como vistos")}
                       </button>
                     </p>
                   )}
@@ -3887,31 +3887,38 @@ function Dashboard({
                 {tour}
                 <section className="card">
                   <div className="card-head">
-                    <h2>Cómo funciona</h2>
+                    <h2>{t("Cómo funciona")}</h2>
                   </div>
                   <ol className="howto">
                     <li>
-                      <b>La empresa crea un pago.</b> Elige trabajador, monto y
-                      duración. El monto queda bloqueado en el contrato.
+                      <b>{t("La empresa crea un pago.")}</b>
+                      {t(
+                        " Elige trabajador, monto y duración. El monto queda bloqueado en el contrato.",
+                      )}
                     </li>
                     <li>
-                      <b>El dinero fluye.</b> Cada segundo, una parte pasa a ser
-                      del trabajador según lo acordado.
+                      <b>{t("El dinero fluye.")}</b>
+                      {t(
+                        " Cada segundo, una parte pasa a ser del trabajador según lo acordado.",
+                      )}
                     </li>
                     <li>
-                      <b>El trabajador cobra cuando quiere.</b> El contrato le
-                      paga todo lo disponible hasta ese momento.
+                      <b>{t("El trabajador cobra cuando quiere.")}</b>
+                      {t(
+                        " El contrato le paga todo lo disponible hasta ese momento.",
+                      )}
                     </li>
                     <li>
-                      <b>La empresa puede cancelar.</b> El trabajador recibe lo
-                      ganado y el resto vuelve a la empresa.
+                      <b>{t("La empresa puede cancelar.")}</b>
+                      {t(
+                        " El trabajador recibe lo ganado y el resto vuelve a la empresa.",
+                      )}
                     </li>
                   </ol>
                   <p className="small muted">
-                    Antes de cada firma ves la dirección completa, el monto, las
-                    fechas, la comisión, el depósito reembolsable y el costo de
-                    red. Elegir «Pagar», «Cobrar» o «Admin» no da permisos: el
-                    contrato verifica la firma de cada operación.
+                    {t(
+                      "Antes de cada firma ves la dirección completa, el monto, las fechas, la comisión, el depósito reembolsable y el costo de red. Elegir «Pagar», «Cobrar» o «Admin» no da permisos: el contrato verifica la firma de cada operación.",
+                    )}
                   </p>
                 </section>
               </div>
@@ -3919,42 +3926,45 @@ function Dashboard({
                 <NetworkBanner scriptAddress={session?.caudal.scriptAddress} />
                 <section className="card">
                   <div className="card-head">
-                    <h2>Protocolo</h2>
+                    <h2>{t("Protocolo")}</h2>
                   </div>
                   <dl className="feebox">
                     <div>
-                      <dt>Estado</dt>
+                      <dt>{t("Estado")}</dt>
                       <dd>
                         {config
                           ? config.paused
-                            ? "en pausa (solo frena pagos nuevos)"
-                            : "activo"
+                            ? t("en pausa (solo frena pagos nuevos)")
+                            : t("activo")
                           : "…"}
                       </dd>
                     </div>
                     <div>
-                      <dt>Comisión al crear</dt>
+                      <dt>{t("Comisión al crear")}</dt>
                       <dd>
-                        {config ? `${pct(config.feeBps)} (mín. 1 ADA)` : "…"}
+                        {config
+                          ? t("{fee} (mín. 1 ADA)", { fee: pct(config.feeBps) })
+                          : "…"}
                       </dd>
                     </div>
                     <div>
-                      <dt>Depósito reembolsable</dt>
+                      <dt>{t("Depósito reembolsable")}</dt>
                       <dd>{formatAda(BigInt(deployment.minDeposit), 2)} ADA</dd>
                     </div>
                     <div>
-                      <dt>Contrato</dt>
+                      <dt>{t("Contrato")}</dt>
                       <dd>
                         <code className="addr">
                           {session?.caudal.scriptAddress ??
-                            "conectá una wallet"}
+                            t("conectá una wallet")}
                         </code>
                       </dd>
                     </div>
                   </dl>
                   <p className="small muted">
-                    Revisión interna de seguridad, sin auditoría formal externa.
-                    Es una red de prueba: no uses fondos reales.
+                    {t(
+                      "Revisión interna de seguridad, sin auditoría formal externa. Es una red de prueba: no uses fondos reales.",
+                    )}
                   </p>
                 </section>
               </div>
@@ -3970,7 +3980,7 @@ function Dashboard({
           <div className="toast toast-err">
             <span>{error}</span>
             <button className="btn-link" onClick={() => setError(null)}>
-              cerrar
+              {t("cerrar")}
             </button>
           </div>
         )}
@@ -4004,6 +4014,7 @@ function DemoTour({
   onFaucet: () => void;
   busy: boolean;
 }) {
+  const { t } = useAppLang();
   const [hidden, setHidden] = useState(
     () => localStorage.getItem("caudal.tour.hidden") === "1",
   );
