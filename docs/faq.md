@@ -1,5 +1,8 @@
 # Preguntas frecuentes
 
+> **Versión web:** <https://hackamarcos-frontend.vercel.app/docs#problemas>
+> (inglés en </en/docs#problems>).
+
 **¿Qué es Caudal?**
 Pagos de sueldo en streaming sobre Cardano. La empresa deposita el sueldo una
 vez en un contrato y se libera segundo a segundo. El trabajador cobra lo ganado

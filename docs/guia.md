@@ -1,5 +1,10 @@
 # Guía de uso
 
+> **Guía pública para usuarios:** <https://hackamarcos-frontend.vercel.app/docs>
+> (inglés en </en/docs>). Explica, sin tecnicismos, cómo entrar, pagar, cobrar,
+> usar la nómina y resolver problemas. Este documento es la versión corta para
+> el repositorio.
+
 Caudal tiene dos formas de probarse:
 
 | | Dónde | Qué necesitás |

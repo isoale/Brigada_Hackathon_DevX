@@ -17,8 +17,15 @@ const {
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site ?? Astro.url);
-const enPath = lang === "en" ? Astro.url.pathname : `${Astro.url.pathname}en/`.replace("//", "/");
-const esPath = lang === "en" ? Astro.url.pathname.replace(/^\/en\//, "/") : Astro.url.pathname;
+const basePath = Astro.url.pathname;
+const enPath =
+  lang === "en"
+    ? basePath
+    : basePath === "/"
+      ? "/en/"
+      : `/en${basePath}`;
+const esPath =
+  lang === "en" ? basePath.replace(/^\/en(?=\/|$)/, "") || "/" : basePath;
 ---
 
 <!doctype html>

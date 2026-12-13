@@ -510,7 +510,7 @@ function NetworkBanner({ scriptAddress }: { scriptAddress?: string }) {
       <span>
         {SIM
           ? t(
-              "DEMO simulada, sin blockchain: las transacciones se arman y el contrato las valida en tu navegador, pero no se publican. Nada tiene valor; queda guardada en este navegador y «Reiniciar demo» la vuelve a cero.",
+              "Demo simulada: nada se publica y no tiene valor. Se guarda en este navegador; «Reiniciar demo» la vuelve a cero.",
             )
           : NETWORK === "devnet"
             ? t(
@@ -1296,10 +1296,7 @@ function PayrollPage({
           ],
         ],
         note: t(
-          queue.length === 1
-            ? "El contrato abre un pago por transacción (es una de sus garantías), así que tu wallet te va a pedir 1 firma, una por empleado. Cada pago empieza ahora y fluye de corrido durante el período: el monto ya contempla los días que trabaja cada uno. El costo de red es aproximado."
-            : "El contrato abre un pago por transacción (es una de sus garantías), así que tu wallet te va a pedir {n} firmas, una por empleado. Cada pago empieza ahora y fluye de corrido durante el período: el monto ya contempla los días que trabaja cada uno. El costo de red es aproximado.",
-          { n: queue.length },
+          "El contrato abre un pago por transacción: tu wallet pedirá una firma por empleado. El monto ya contempla los días de cada uno; el costo de red es aproximado.",
         ),
       });
       if (!ok) return;
@@ -1533,7 +1530,7 @@ function PayrollPage({
           </p>
           <p className="small pr-privacy">
             {t(
-              "🔒 La nómina (nombres, direcciones, días y asistencia) se guarda solo en este navegador: no va a la cadena ni a ningún servidor. No la uses en una computadora compartida; podés exportarla o borrarla cuando quieras.",
+              "🔒 La nómina se guarda solo en este navegador: no se publica ni se envía a un servidor.",
             )}
           </p>
           <div className="pr-join">
@@ -1541,7 +1538,7 @@ function PayrollPage({
               <b>{t("Sumá empleados con un link")}</b>
               <span className="small muted">
                 {t(
-                  "Cada empleado abre el link, conecta su wallet y te manda un código firmado. Lo pegás acá: la dirección se carga sola y verificada, sin copiar direcciones a mano.",
+                  "Cada empleado abre el link, conecta su wallet y te manda un código firmado. Lo pegás acá y la dirección se carga verificada.",
                 )}
               </span>
             </div>
@@ -1836,7 +1833,7 @@ function PayrollPage({
                   <b>{t("Asistencia de la semana")}</b>
                   <span className="small muted">
                     {t(
-                      "Tocá un día para marcarlo: ✓ trabajó, F feriado, Ll lluvia, E enfermedad, A ausente, · no trabaja ese día. El próximo pago suma o descuenta la diferencia, y la planilla de ese empleado vuelve a su semana normal.",
+                      "Tocá un día para marcarlo: ✓ trabajó, F feriado, Ll lluvia, E enfermedad, A ausente, · no trabaja ese día. El próximo pago ajusta la diferencia.",
                     )}
                   </span>
                 </div>
@@ -2023,11 +2020,6 @@ function PayrollPage({
             <div className="small">
               <FiatLine lovelace={needed} />
             </div>
-            <p className="small muted">
-              {t(
-                "Cada pago fluye de corrido durante el período, y el monto ya contempla los días que trabaja cada uno: alguien de 3 días a 20 ADA cobra 60 ADA por semana, repartidos en los 7 días. Puede retirar lo ganado cuando quiera.",
-              )}
-            </p>
             {short && (
               <p className="small hint-warn">
                 {t("No te alcanza: tenés {have} ADA y necesitás ≈ {need}.", {
@@ -3951,39 +3943,21 @@ function Dashboard({
                 {tour}
                 <section className="card">
                   <div className="card-head">
-                    <h2>{t("Cómo funciona")}</h2>
+                    <h2>{t("Guía de uso")}</h2>
                   </div>
-                  <ol className="howto">
-                    <li>
-                      <b>{t("La empresa crea un pago.")}</b>
-                      {t(
-                        " Elige trabajador, monto y duración. El monto queda bloqueado en el contrato.",
-                      )}
-                    </li>
-                    <li>
-                      <b>{t("El dinero fluye.")}</b>
-                      {t(
-                        " Cada segundo, una parte pasa a ser del trabajador según lo acordado.",
-                      )}
-                    </li>
-                    <li>
-                      <b>{t("El trabajador cobra cuando quiere.")}</b>
-                      {t(
-                        " El contrato le paga todo lo disponible hasta ese momento.",
-                      )}
-                    </li>
-                    <li>
-                      <b>{t("La empresa puede cancelar.")}</b>
-                      {t(
-                        " El trabajador recibe lo ganado y el resto vuelve a la empresa.",
-                      )}
-                    </li>
-                  </ol>
                   <p className="small muted">
                     {t(
-                      "Antes de cada firma ves la dirección completa, el monto, las fechas, la comisión, el depósito reembolsable y el costo de red. Elegir «Pagar», «Cobrar» o «Admin» no da permisos: el contrato verifica la firma de cada operación.",
+                      "La guía completa explica cómo entrar, abrir pagos, pagar la nómina, cobrar y resolver los problemas más comunes.",
                     )}
                   </p>
+                  <a
+                    className="btn-ghost btn-a"
+                    href={localizePath("/docs", lang)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t("Abrir la guía")} ↗
+                  </a>
                 </section>
               </div>
               <div className="stack">
@@ -5962,7 +5936,7 @@ function Identity({
       </div>
       <p className="small muted">
         {t(
-          "En Caudal la identidad es la billetera: solo quien firma con la clave del trabajador puede cobrar, y el contrato lo exige. Para que el empleador sepa que la dirección es tuya, firmá un mensaje (sin costo y sin publicar nada).",
+          "Solo quien firma con la clave del trabajador puede cobrar. Certificá tu wallet para que la empresa sepa que la dirección es tuya.",
         )}
       </p>
       <button className="btn-ghost wide" disabled={disabled} onClick={certify}>
@@ -6135,14 +6109,14 @@ function Governance({
           </div>
           <p className="small muted">
             {t(
-              "Todo cambio se anuncia primero y se aplica después del time-lock de Settings (contracts-library). La pausa solo frena streams nuevos: cobrar y cancelar siguen funcionando.",
+              "Los cambios se anuncian y se aplican después del time-lock. La pausa solo frena pagos nuevos; cobrar y cancelar siguen funcionando.",
             )}
           </p>
         </>
       ) : (
         <p className="small muted">
           {t(
-            "Pausa y comisión las controla la clave admin, siempre con aviso previo (time-lock). La pausa solo frena streams nuevos: lo ganado siempre se puede cobrar. La comisión nunca puede superar el tope fijado en el contrato.",
+            "La pausa solo frena pagos nuevos: lo ganado siempre se puede cobrar. La comisión tiene un tope fijo en el contrato.",
           )}
         </p>
       )}

@@ -20,6 +20,10 @@ export const EN: Record<string, string> = {
   "Cambiar a español": "Cambiar a español",
   "Switch to English": "Switch to English",
   "Abriendo la app…": "Opening the app…",
+  "Guía de uso": "User guide",
+  "La guía completa explica cómo entrar, abrir pagos, pagar la nómina, cobrar y resolver los problemas más comunes.":
+    "The full guide explains how to sign in, open payments, run payroll, collect and solve the most common problems.",
+  "Abrir la guía": "Open the guide",
   "El sueldo se suelta segundo a segundo": "Pay that unlocks second by second",
   "Caudal · pagos que fluyen por segundo": "Caudal · pay that flows by the second",
 
@@ -67,8 +71,8 @@ export const EN: Record<string, string> = {
     " only if your key governs the protocol. Before every operation we show you what you are signing; your keys never leave the wallet.",
 
   // -------------------------------------------------------------- netbanner
-  "DEMO simulada, sin blockchain: las transacciones se arman y el contrato las valida en tu navegador, pero no se publican. Nada tiene valor; queda guardada en este navegador y «Reiniciar demo» la vuelve a cero.":
-    "Simulated demo, no blockchain: transactions are built and the contract validates them in your browser, but nothing is published. Nothing has value; it is saved in this browser and «Reset demo» takes it back to zero.",
+  "Demo simulada: nada se publica y no tiene valor. Se guarda en este navegador; «Reiniciar demo» la vuelve a cero.":
+    "Simulated demo: nothing is published and nothing has value. It stays in this browser; «Reset demo» takes it back to zero.",
   "Red de prueba local: el ADA no tiene valor y la cadena se borra al reiniciar el devnet.":
     "Local test network: the ADA has no value and the chain is wiped when the devnet restarts.",
   "Red de prueba pública de Cardano: el ADA no tiene valor.":
@@ -173,10 +177,8 @@ export const EN: Record<string, string> = {
   "Depósitos reembolsables": "Refundable deposits",
   "{amount} ADA (vuelven al cerrar cada pago)": "{amount} ADA (returned when each payment closes)",
   "Sale de tu billetera (aprox., con red)": "Leaves your wallet (approx., with network)",
-  "El contrato abre un pago por transacción (es una de sus garantías), así que tu wallet te va a pedir {n} firmas, una por empleado. Cada pago empieza ahora y fluye de corrido durante el período: el monto ya contempla los días que trabaja cada uno. El costo de red es aproximado.":
-    "The contract opens one payment per transaction (one of its guarantees), so your wallet will ask for {n} signatures, one per employee. Each payment starts now and flows continuously through the period: the amount already accounts for each person's working days. The network cost is approximate.",
-  "El contrato abre un pago por transacción (es una de sus garantías), así que tu wallet te va a pedir 1 firma, una por empleado. Cada pago empieza ahora y fluye de corrido durante el período: el monto ya contempla los días que trabaja cada uno. El costo de red es aproximado.":
-    "The contract opens one payment per transaction (one of its guarantees), so your wallet will ask for 1 signature, one per employee. Each payment starts now and flows continuously through the period: the amount already accounts for each person's working days. The network cost is approximate.",
+  "El contrato abre un pago por transacción: tu wallet pedirá una firma por empleado. El monto ya contempla los días de cada uno; el costo de red es aproximado.":
+    "The contract opens one payment per transaction: your wallet will ask for one signature per employee. The amount already accounts for each person's days; the network cost is approximate.",
   "Nómina · {period}": "Payroll · {period}",
   "{i} de {n} · {name}": "{i} of {n} · {name}",
   "armando": "building",
@@ -209,11 +211,11 @@ export const EN: Record<string, string> = {
   "Cancelar": "Cancel",
   "Subí tu Excel (.xlsx) o un CSV con las columnas nombre, direccion, categoria, dias (por semana) y valor_dia (en ADA; si falta, usa el de la categoría). Las categorías nuevas se crean solas.":
     "Upload your Excel (.xlsx) or a CSV with the columns name, address, category, days (per week) and daily_rate (in ADA; if missing, the category's rate is used). New categories are created automatically.",
-  "🔒 La nómina (nombres, direcciones, días y asistencia) se guarda solo en este navegador: no va a la cadena ni a ningún servidor. No la uses en una computadora compartida; podés exportarla o borrarla cuando quieras.":
-    "🔒 The payroll (names, addresses, days and attendance) is saved only in this browser: it does not go to the chain or to any server. Do not use it on a shared computer; you can export or delete it whenever you want.",
+  "🔒 La nómina se guarda solo en este navegador: no se publica ni se envía a un servidor.":
+    "🔒 The payroll is saved only in this browser: it is not published or sent to a server.",
   "Sumá empleados con un link": "Add employees with a link",
-  "Cada empleado abre el link, conecta su wallet y te manda un código firmado. Lo pegás acá: la dirección se carga sola y verificada, sin copiar direcciones a mano.":
-    "Each employee opens the link, connects their wallet and sends you a signed code. You paste it here: the address loads automatically and verified, without copying addresses by hand.",
+  "Cada empleado abre el link, conecta su wallet y te manda un código firmado. Lo pegás acá y la dirección se carga verificada.":
+    "Each employee opens the link, connects their wallet and sends you a signed code. You paste it here and the address loads verified.",
   "Link general": "General link",
   "Pegá acá el código que te mandó el empleado (CAUDAL1.…)":
     "Paste the code your employee sent you (CAUDAL1.…)",
@@ -240,8 +242,8 @@ export const EN: Record<string, string> = {
   "{n} día": "{n} day",
   "+ Agregar": "+ Add",
   "Asistencia de la semana": "This week's attendance",
-  "Tocá un día para marcarlo: ✓ trabajó, F feriado, Ll lluvia, E enfermedad, A ausente, · no trabaja ese día. El próximo pago suma o descuenta la diferencia, y la planilla de ese empleado vuelve a su semana normal.":
-    "Tap a day to mark it: ✓ worked, H holiday, R rain, S sick, A absent, · off that day. The next payment adds or subtracts the difference, and that employee's sheet returns to their normal week.",
+  "Tocá un día para marcarlo: ✓ trabajó, F feriado, Ll lluvia, E enfermedad, A ausente, · no trabaja ese día. El próximo pago ajusta la diferencia.":
+    "Tap a day to mark it: ✓ worked, H holiday, R rain, S sick, A absent, · off that day. The next payment adjusts the difference.",
   "Se pagan igual:": "Paid anyway:",
   "Ajuste": "Adjustment",
   "Categorías": "Categories",
@@ -253,8 +255,6 @@ export const EN: Record<string, string> = {
   "Comisiones": "Fees",
   "Depósitos (vuelven)": "Deposits (return)",
   "Sale de tu billetera ≈": "Leaves your wallet ≈",
-  "Cada pago fluye de corrido durante el período, y el monto ya contempla los días que trabaja cada uno: alguien de 3 días a 20 ADA cobra 60 ADA por semana, repartidos en los 7 días. Puede retirar lo ganado cuando quiera.":
-    "Each payment flows continuously through the period, and the amount already accounts for each person's working days: someone working 3 days at 20 ADA earns 60 ADA per week, spread over the 7 days. They can withdraw what they earned whenever they want.",
   "No te alcanza: tenés {have} ADA y necesitás ≈ {need}.":
     "Not enough: you have {have} ADA and need ≈ {need}.",
   "{done} de {total} ya pagados en esta sesión.": "{done} of {total} already paid in this session.",
@@ -327,21 +327,6 @@ export const EN: Record<string, string> = {
     "Deposits, claims, cancellations and protocol changes appear here as soon as the chain sees them.",
   "{n} errores en esta visita. ": "{n} errors in this visit. ",
   "marcar como vistos": "mark as seen",
-  "Cómo funciona": "How it works",
-  "La empresa crea un pago.": "The employer creates a payment.",
-  " Elige trabajador, monto y duración. El monto queda bloqueado en el contrato.":
-    " They pick worker, amount and duration. The amount is locked in the contract.",
-  "El dinero fluye.": "The money flows.",
-  " Cada segundo, una parte pasa a ser del trabajador según lo acordado.":
-    " Every second, a part becomes the worker's as agreed.",
-  "El trabajador cobra cuando quiere.": "The worker collects whenever they want.",
-  " El contrato le paga todo lo disponible hasta ese momento.":
-    " The contract pays them everything available up to that moment.",
-  "La empresa puede cancelar.": "The employer can cancel.",
-  " El trabajador recibe lo ganado y el resto vuelve a la empresa.":
-    " The worker receives what was earned and the rest goes back to the employer.",
-  "Antes de cada firma ves la dirección completa, el monto, las fechas, la comisión, el depósito reembolsable y el costo de red. Elegir «Pagar», «Cobrar» o «Admin» no da permisos: el contrato verifica la firma de cada operación.":
-    "Before every signature you see the full address, the amount, the dates, the fee, the refundable deposit and the network cost. Choosing «Pay», «Collect» or «Admin» grants no permissions: the contract verifies the signature of every operation.",
   "Protocolo": "Protocol",
   "Estado": "Status",
   "en pausa (solo frena pagos nuevos)": "paused (only stops new payments)",
@@ -708,8 +693,8 @@ export const EN: Record<string, string> = {
   "Certificaste tu billetera: firmaste que la controlás (CIP-30 signData)":
     "You certified your wallet: you signed that you control it (CIP-30 signData)",
   "✓ certificada": "✓ certified",
-  "En Caudal la identidad es la billetera: solo quien firma con la clave del trabajador puede cobrar, y el contrato lo exige. Para que el empleador sepa que la dirección es tuya, firmá un mensaje (sin costo y sin publicar nada).":
-    "In Caudal identity is the wallet: only whoever signs with the worker's key can collect, and the contract requires it. So the employer knows the address is yours, sign a message (no cost, publishes nothing).",
+  "Solo quien firma con la clave del trabajador puede cobrar. Certificá tu wallet para que la empresa sepa que la dirección es tuya.":
+    "Only whoever signs with the worker's key can collect. Certify your wallet so the employer knows the address is yours.",
   "Volver a firmar": "Sign again",
   "Certificar mi billetera": "Certify my wallet",
 
@@ -730,10 +715,10 @@ export const EN: Record<string, string> = {
   "fee bps": "fee bps",
   "Fijar": "Set",
   "Máximo {n} bps (tope del contrato)": "Maximum {n} bps (contract cap)",
-  "Todo cambio se anuncia primero y se aplica después del time-lock de Settings (contracts-library). La pausa solo frena streams nuevos: cobrar y cancelar siguen funcionando.":
-    "Every change is announced first and applied after the Settings time-lock (contracts-library). Pausing only stops new streams: collecting and cancelling keep working.",
-  "Pausa y comisión las controla la clave admin, siempre con aviso previo (time-lock). La pausa solo frena streams nuevos: lo ganado siempre se puede cobrar. La comisión nunca puede superar el tope fijado en el contrato.":
-    "Pause and fee are controlled by the admin key, always with a prior notice (time-lock). Pausing only stops new streams: what was earned can always be collected. The fee can never exceed the cap set in the contract.",
+  "Los cambios se anuncian y se aplican después del time-lock. La pausa solo frena pagos nuevos; cobrar y cancelar siguen funcionando.":
+    "Changes are announced and applied after the time-lock. Pausing only stops new payments; collecting and cancelling keep working.",
+  "La pausa solo frena pagos nuevos: lo ganado siempre se puede cobrar. La comisión tiene un tope fijo en el contrato.":
+    "Pausing only stops new payments: what was earned can always be collected. The fee has a fixed cap in the contract.",
   "Aplicando cambio": "Applying change",
   "Reanudando": "Resuming",
   "Pausando": "Pausing",

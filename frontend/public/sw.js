@@ -7,6 +7,8 @@ const PRECACHE = [
   "/app",
   "/pasaporte",
   "/unirme",
+  "/docs",
+  "/en/docs",
   "/manifest.webmanifest",
   "/favicon.svg",
   "/icon-192.png",

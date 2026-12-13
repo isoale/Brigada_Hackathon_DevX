@@ -35,6 +35,7 @@ const t = landingCopy(lang, {
 const realHref = localizePath("/app", lang);
 const demoHref = localizePath("/app?demo", lang);
 const appHref = sim ? demoHref : realHref;
+const docsHref = localizePath("/docs", lang);
 
 const deployment = deploymentFor("preprod") ?? deploymentFor("devnet");
 const scriptAddress = deployment?.derived?.streamAddress ?? null;
@@ -110,6 +111,7 @@ const faqs = [
       <a href="#como">{t.navHow}</a>
       <a href="#seguridad">{t.navSec}</a>
       <a href="#preguntas">{t.navFaq}</a>
+      <a href={docsHref}>{t.navDocs}</a>
     </div>
     <div class="lnav-end">
       <div class="lang-switch" role="group" aria-label={t.langLabel}>
@@ -179,6 +181,8 @@ const faqs = [
           </div>
           <p class="small">
             <a href="#como" class="link">{t.ctaHow}</a>
+            {" · "}
+            <a href={docsHref} class="link">{t.navDocs}</a>
           </p>
           {sim && <p class="small muted">{t.youAreDemo}</p>}
         </div>
@@ -385,6 +389,7 @@ const faqs = [
     <div class="lfoot-row">
       <CaudalLogo markClassName="brand-mark" />
       <span class="small">{t.foot} · {NET_HUMAN}</span>
+      <a class="link small" href={docsHref}>{t.footDocs}</a>
     </div>
   </footer>
 </div>

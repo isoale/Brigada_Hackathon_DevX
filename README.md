@@ -65,6 +65,10 @@ La especificación completa, con invariantes y límites conocidos, está en
 (qué puede y qué no la clave admin, invariantes, revisión interna) ·
 [preguntas frecuentes](docs/faq.md) · [evidencia de pruebas](docs/test-evidence.md).
 
+**Guía pública para usuarios (sin tecnicismos):**
+<https://hackamarcos-frontend.vercel.app/docs> para español y
+<https://hackamarcos-frontend.vercel.app/en/docs> para inglés.
+
 ## Probarlo en tu PC (devnet local)
 
 Requisitos: WSL/Linux o macOS con `just`, Node 22, Aiken y Yaci DevKit
@@ -342,8 +346,8 @@ on-chain/    Aiken: validator caudal.ak + tests (generado por cardano-init)
 off-chain/   TypeScript (MeshJS): librería, CLI y tests (generado por cardano-init)
 devnet/      Yaci DevKit: devnet local y efímero para tests (generado por cardano-init)
 frontend/    EXTRA · Astro + React: la app web (empresa, trabajador, admin, nómina)
-spec/        EXTRA · especificación del protocolo e invariantes
 docs/        EXTRA · guía de uso, seguridad, FAQ y evidencia de pruebas
+spec/        EXTRA · especificación del protocolo e invariantes
 deployments/ EXTRA · parámetros públicos del despliegue en preprod
 .github/     EXTRA · CI (GitHub Actions)
 ```
