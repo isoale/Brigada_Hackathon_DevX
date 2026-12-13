@@ -2932,7 +2932,9 @@ code.addr {
 
 .enter h1 {
   font-size: clamp(32px, 5vw, 52px);
-  margin: 0 0 12px;
+  /* Room for descenders under background-clip: text (see .lhero h1). */
+  padding-bottom: 0.14em;
+  margin: 0 0 calc(12px - 0.14em);
   letter-spacing: -0.02em;
   background: linear-gradient(90deg, var(--ink), var(--muted));
   -webkit-background-clip: text;
@@ -3556,9 +3558,13 @@ a.brand {
 .lhero h1 {
   max-width: 680px;
   font-size: clamp(36px, 5.4vw, 60px);
-  line-height: 1.05;
+  line-height: 1.08;
   letter-spacing: -0.02em;
-  margin: 0 0 18px;
+  /* The gradient is painted with background-clip: text, which only covers the
+     element's box: without bottom padding the descenders of the last line
+     ("g" in "segundo") are cut off. */
+  padding-bottom: 0.14em;
+  margin: 0 0 calc(18px - 0.14em);
   text-wrap: balance;
   background: linear-gradient(90deg, #ffffff, #9b9b9b);
   -webkit-background-clip: text;

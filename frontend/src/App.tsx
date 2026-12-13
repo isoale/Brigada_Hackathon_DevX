@@ -125,11 +125,21 @@ import {
   rateOf,
   savePayroll,
   forgetPayroll,
+  csvSafe,
   templateCsv,
   toCsv,
   xlsxToCsv,
 } from "./payroll";
 import { createReviewGate } from "./review";
+import {
+  assetDecimals,
+  assetFullId,
+  assetLabel,
+  formatUnits,
+  parseUnits,
+  rememberDecimals,
+  validAsset,
+} from "./lib/asset";
 
 // One-screen protocol dashboard. In the real app every number is read from the
 // chain (the stream UTxOs, their datums and the Settings UTxO); with `?demo`
@@ -161,11 +171,8 @@ const DAY_MS = 86_400_000;
 const REFRESH_MS = 5_000;
 const ADA = 1_000_000n;
 
-/** Etiqueta del activo streamed: "ADA" o el prefijo hex del token. */
-const unitLabel = (d: { assetPolicy: string; assetName: string }): string =>
-  d.assetPolicy === "" && d.assetName === ""
-    ? "ADA"
-    : (d.assetName || d.assetPolicy).slice(0, 8).toUpperCase() + "…";
+/** Etiqueta del activo: "ADA", el nombre legible del token o un prefijo. */
+const unitLabel = assetLabel;
 
 /** Nombre corto del período para frases ("semana" / "week"). */
 const PERIOD_SHORT: Record<Period, [string, string]> = {
@@ -254,8 +261,8 @@ function download(name: string, text: string, type = "text/csv") {
   URL.revokeObjectURL(url);
 }
 
-const csvCell = (v: string) =>
-  /[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+// Comma-separated exports: same CSV-injection guard as the payroll file.
+const csvCell = (v: string) => csvSafe(v, ",");
 
 export function App({
   view = "app",
@@ -2130,7 +2137,7 @@ function Setup({ missingProvider }: { missingProvider: boolean }) {
             </a>
             <a
               className="btn-ghost btn-a"
-              href="https://github.com/isoale/hackaMarcos"
+              href="https://github.com/isoale/Brigada_Hackathon_DevX"
               target="_blank"
               rel="noreferrer"
             >
@@ -2217,6 +2224,44 @@ function timeLeft(ms: number): string {
   if (h > 0) return `termina en ${h} h ${m} min`;
   if (m > 0) return `termina en ${m} min ${s % 60} s`;
   return `termina en ${s} s`;
+}
+
+/**
+ * Two worked examples of the per-stream fee, next to the create form: a large
+ * payment where the percentage applies and a small one where the 1 ADA
+ * minimum applies (so the effective rate is visible before signing).
+ */
+function FeeExamples({ feeBps }: { feeBps: number }) {
+  const { t } = useAppLang();
+  const rows = [1_000n, 100n, 20n].map((ada) => {
+    const total = ada * ADA;
+    const fee = minFee(creationFee(total, feeBps));
+    const share = Number((fee * 10_000n) / total) / 100;
+    return { ada, fee, share, min: fee > creationFee(total, feeBps) };
+  });
+  return (
+    <div className="small muted fee-examples" data-testid="fee-examples">
+      <b>
+        {t("Cómo se calcula la comisión ({fee} por pago, mínimo 1 ADA):", {
+          fee: pct(feeBps),
+        })}
+      </b>
+      <ul>
+        {rows.map((r) => (
+          <li key={String(r.ada)}>
+            {t("Pago de {amount} ADA → comisión {fee} ADA ({share} %{min})", {
+              amount: r.ada.toLocaleString(localeOf(currentLang())),
+              fee: formatAda(r.fee, 2),
+              share: r.share.toLocaleString(localeOf(currentLang()), {
+                maximumFractionDigits: 2,
+              }),
+              min: r.min ? t(", rige el mínimo") : "",
+            })}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function minFee(fee: bigint): bigint {
@@ -2751,7 +2796,9 @@ function Dashboard({
     let payCount = 0;
     let payAvailable = 0n;
     let payDeposits = 0n;
-    for (const s of streams) {
+    // Los totales son en ADA: los pagos en tokens nativos se muestran en su
+    // propia tarjeta, con su activo y sus decimales, y no se suman acá.
+    for (const s of streams.filter((x) => unitLabel(x.datum) === "ADA")) {
       const a = accruedPaused(
         s.datum.total,
         s.datum.start,
@@ -4045,50 +4092,58 @@ function DemoTour({
     action?: ReactNode;
   }[] = [
     {
-      title: "Fondeá la empresa",
-      text: "Con la billetera demo Empresa, pedí ADA de prueba.",
+      title: t("Fondeá la empresa"),
+      text: t("Con la billetera demo Empresa, pedí ADA de prueba."),
       done: funded,
       action:
         role !== "employer" ? (
           <button className="btn-link" onClick={() => onRole("employer")}>
-            Ir a Empresa
+            {t("Ir a Empresa")}
           </button>
         ) : (
           <button className="btn-link" disabled={busy} onClick={onFaucet}>
-            + Fondear
+            {t("+ Fondear")}
           </button>
         ),
     },
     {
-      title: "Abrí un pago",
-      text: "Como Empresa, en «Crear pago» elegí Trabajador, poné monto y duración, tocá «Continuar», revisá y firmá.",
+      title: t("Abrí un pago"),
+      text: t(
+        "Como Empresa, en «Crear pago» elegí Trabajador, poné monto y duración, tocá «Continuar», revisá y firmá.",
+      ),
       done: opened,
       action: (
         <button className="btn-link" onClick={onCreate}>
-          Ir a «Crear pago»
+          {t("Ir a «Crear pago»")}
         </button>
       ),
     },
     {
-      title: "Cambiá al trabajador",
-      text: "Pasá a la billetera demo Trabajador: vas a ver el saldo subir cada segundo.",
+      title: t("Cambiá al trabajador"),
+      text: t(
+        "Pasá a la billetera demo Trabajador: vas a ver el saldo subir cada segundo.",
+      ),
       done: switched,
       action: opened && role !== "worker" && (
         <button className="btn-link" onClick={() => onRole("worker")}>
-          Ir a Trabajador
+          {t("Ir a Trabajador")}
         </button>
       ),
     },
     {
-      title: "Cobrá",
+      title: t("Cobrá"),
       text:
         role === "worker" && (balance ?? 0n) === 0n
-          ? "Antes, fondeá la billetera del trabajador: necesita un poco de ADA para el costo de red. Después tocá «Cobrar», revisá y firmá."
-          : "Tocá «Cobrar», revisá el detalle y firmá. Lo cobrado llega a la billetera del trabajador.",
+          ? t(
+              "Antes, fondeá la billetera del trabajador: necesita un poco de ADA para el costo de red. Después tocá «Cobrar», revisá y firmá.",
+            )
+          : t(
+              "Tocá «Cobrar», revisá el detalle y firmá. Lo cobrado llega a la billetera del trabajador.",
+            ),
       done: claimed,
       action: role === "worker" && (balance ?? 0n) === 0n && (
         <button className="btn-link" disabled={busy} onClick={onFaucet}>
-          + Fondear
+          {t("+ Fondear")}
         </button>
       ),
     },
@@ -4103,14 +4158,14 @@ function DemoTour({
           setHidden(false);
         }}
       >
-        Mostrar el recorrido guiado
+        {t("Mostrar el recorrido guiado")}
       </button>
     );
   }
   return (
     <section className="panel tour">
       <div className="panel-head">
-        <h3>Recorrido de la demo</h3>
+        <h3>{t("Recorrido de la demo")}</h3>
         <button
           className="btn-link"
           onClick={() => {
@@ -4118,7 +4173,7 @@ function DemoTour({
             setHidden(true);
           }}
         >
-          ocultar
+          {t("ocultar")}
         </button>
       </div>
       <ol>
@@ -4142,7 +4197,7 @@ function DemoTour({
       </ol>
       {next === -1 && (
         <p className="small hint-ok">
-          ¡Listo! Hiciste el circuito completo: pagar, fluir y cobrar.
+          {t("¡Listo! Hiciste el circuito completo: pagar, fluir y cobrar.")}
         </p>
       )}
     </section>
@@ -4220,17 +4275,18 @@ function People({
   isVerified: (address: string) => boolean;
   onContacts: (c: Contact[]) => void;
 }) {
+  const { t } = useAppLang();
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const ok = !!name.trim() && isValidAddress(address.trim());
   return (
     <section className="card">
       <div className="card-head">
-        <h2>Agenda ({book.length})</h2>
+        <h2>{t("Agenda ({n})", { n: book.length })}</h2>
       </div>
       <div className="people">
         {book.length === 0 && (
-          <p className="muted small">Todavía no guardaste trabajadores.</p>
+          <p className="muted small">{t("Todavía no guardaste trabajadores.")}</p>
         )}
         {book.map((c) => (
           <div key={c.address} className="person">
@@ -4242,13 +4298,17 @@ function People({
               <small className="muted">{shortAddr(c.address)}</small>
             </div>
             {isVerified(c.address) ? (
-              <span className="pill pill-activo">✓ certificó su billetera</span>
+              <span className="pill pill-activo">
+                {t("✓ certificó su billetera")}
+              </span>
             ) : (
               <span
                 className="pill"
-                title="Pedile que entre a Caudal con su billetera y toque «Certificar mi billetera»"
+                title={t(
+                  "Pedile que entre a Caudal con su billetera y toque «Certificar mi billetera»",
+                )}
               >
-                sin certificar
+                {t("sin certificar")}
               </span>
             )}
             {!["Empresa", "Empleador", "Trabajador", "Admin"].includes(
@@ -4258,21 +4318,21 @@ function People({
                 className="btn-link"
                 onClick={() => onContacts(removeContact(c.address))}
               >
-                quitar
+                {t("quitar")}
               </button>
             )}
           </div>
         ))}
       </div>
-      <h3 className="sub">Agregar trabajador</h3>
+      <h3 className="sub">{t("Agregar trabajador")}</h3>
       <div className="row">
         <input
-          placeholder="Nombre (ej. Marcos)"
+          placeholder={t("Nombre (ej. Marcos)")}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <input
-          placeholder="Dirección addr_test1…"
+          placeholder={t("Dirección addr_test1…")}
           value={address}
           onChange={(e) => setAddress(e.target.value)}
           className={
@@ -4290,11 +4350,11 @@ function People({
             setAddress("");
           }}
         >
-          Guardar
+          {t("Guardar")}
         </button>
       </div>
       <p className="small muted">
-        La agenda queda solo en este navegador: en la cadena no hay nombres.
+        {t("La agenda queda solo en este navegador: en la cadena no hay nombres.")}
       </p>
     </section>
   );
@@ -4309,6 +4369,7 @@ function EnterPublic({
   onEnter: (a: Access) => void;
 }) {
   const has = wallets.length > 0;
+  const { t, lang } = useAppLang();
   const steps: {
     icon: IconName;
     title: string;
@@ -4317,58 +4378,66 @@ function EnterPublic({
   }[] = [
     {
       icon: "wallet",
-      title: "Instalá Lace",
-      text: "O Eternl. Es una extensión del navegador, no una web.",
-      link: ["https://www.lace.io/", "Descargar"],
+      title: t("Instalá Lace"),
+      text: t("O Eternl. Es una extensión del navegador, no una web."),
+      link: ["https://www.lace.io/", t("Descargar")],
     },
     {
       icon: "lock",
-      title: "Creá tu wallet",
-      text: "Anotá las 24 palabras en papel. Nadie te las va a pedir.",
+      title: t("Creá tu wallet"),
+      text: t("Anotá las 24 palabras en papel. Nadie te las va a pedir."),
     },
     {
       icon: "shield",
-      title: "Elegí Preprod",
+      title: t("Elegí Preprod"),
       text: (
         <>
-          En Lace: <b>Configuración → Red → Preprod</b>.
+          {t("En Lace: ")}
+          <b>{t("Configuración → Red → Preprod")}</b>.
         </>
       ),
     },
     {
       icon: "arrow",
-      title: "Cargá tADA gratis",
-      text: "Copiá tu dirección en «Recibir» y pedí ADA de prueba.",
-      link: [FAUCET_URL, "Abrir faucet"],
+      title: t("Cargá tADA gratis"),
+      text: t("Copiá tu dirección en «Recibir» y pedí ADA de prueba."),
+      link: [FAUCET_URL, t("Abrir faucet")],
     },
     {
       icon: "play",
-      title: "Conectá",
-      text: "Recargá esta página y tocá «Conectar Lace».",
+      title: t("Conectá"),
+      text: t("Recargá esta página y tocá «Conectar Lace»."),
     },
   ];
   return (
     <div className="enter-wrap">
       <main className="enter enter-public">
         <header className="ep-top">
-          <a className="logo" href="/" title="Volver a la portada">
+          <a
+            className="logo"
+            href={localizePath("/", lang)}
+            title={t("Volver a la portada")}
+          >
             <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span
             className="netpill net-preprod"
-            title="Red de prueba pública de Cardano: el ADA no tiene valor"
+            title={t("Red de prueba pública de Cardano: el ADA no tiene valor")}
           >
-            <i /> Red de prueba · <b>{NET_LABEL}</b>
+            <i /> {t("Red de prueba · ")}
+            <b>{NET_LABEL}</b>
           </span>
-          <ThemeToggle label="Cambiar entre modo claro y oscuro" />
+          <LangSwitch />
+          <ThemeToggle label={t("Cambiar entre modo claro y oscuro")} />
         </header>
 
         <div className="ep-hero">
           <div>
-            <h1>Conectá tu wallet</h1>
+            <h1>{t("Conectá tu wallet")}</h1>
             <p className="lead">
-              Sin usuario ni contraseña: tu wallet es tu cuenta. Antes de cada
-              firma te mostramos qué hace la operación.
+              {t(
+                "Sin usuario ni contraseña: tu wallet es tu cuenta. Antes de cada firma te mostramos qué hace la operación.",
+              )}
             </p>
 
             <div className="ep-connect">
@@ -4386,8 +4455,8 @@ function EnterPublic({
                     onClick={() => onEnter({ kind: "cip30", wallet: found.id })}
                   >
                     <img src={found.icon} alt="" width={22} height={22} />
-                    <span>Conectar {label}</span>
-                    <span className="ep-found">✓ detectada</span>
+                    <span>{t("Conectar {wallet}", { wallet: label })}</span>
+                    <span className="ep-found">{t("✓ detectada")}</span>
                   </button>
                 ) : (
                   <a
@@ -4398,8 +4467,8 @@ function EnterPublic({
                     rel="noreferrer"
                   >
                     <Icon name="wallet" size={20} />
-                    <span>Instalar {label}</span>
-                    <span className="ep-missing">no detectada</span>
+                    <span>{t("Instalar {wallet}", { wallet: label })}</span>
+                    <span className="ep-missing">{t("no detectada")}</span>
                   </a>
                 );
               })}
@@ -4412,8 +4481,8 @@ function EnterPublic({
                     onClick={() => onEnter({ kind: "cip30", wallet: w.id })}
                   >
                     <img src={w.icon} alt="" width={22} height={22} />
-                    <span>Conectar {w.name}</span>
-                    <span className="ep-found">✓ detectada</span>
+                    <span>{t("Conectar {wallet}", { wallet: w.name })}</span>
+                    <span className="ep-found">{t("✓ detectada")}</span>
                   </button>
                 ))}
               {!has && (
@@ -4437,20 +4506,20 @@ function EnterPublic({
             </ul>
           </div>
 
-          <aside className="ep-roles" aria-label="Qué vas a poder hacer">
-            <span className="ep-kicker">Al conectar vas a poder</span>
+          <aside className="ep-roles" aria-label={t("Qué vas a poder hacer")}>
+            <span className="ep-kicker">{t("Al conectar vas a poder")}</span>
             {(
               [
-                ["play", "Pagar", "Abrí pagos que fluyen por segundo."],
+                ["play", t("Pagar"), t("Abrí pagos que fluyen por segundo.")],
                 [
                   "arrow",
-                  "Cobrar",
-                  "Retirá lo que ya ganaste, cuando quieras.",
+                  t("Cobrar"),
+                  t("Retirá lo que ya ganaste, cuando quieras."),
                 ],
                 [
                   "shield",
-                  "Gobernar",
-                  "Solo si tu wallet administra el protocolo.",
+                  t("Gobernar"),
+                  t("Solo si tu wallet administra el protocolo."),
                 ],
               ] as [IconName, string, string][]
             ).map(([icon, title, text]) => (
@@ -4469,8 +4538,8 @@ function EnterPublic({
 
         <section className="ep-steps-wrap">
           <div className="ep-steps-head">
-            <h2>¿Primera vez con Cardano?</h2>
-            <span className="muted">5 pasos · unos 5 minutos</span>
+            <h2>{t("¿Primera vez con Cardano?")}</h2>
+            <span className="muted">{t("5 pasos · unos 5 minutos")}</span>
           </div>
           <ol className="ep-steps">
             {steps.map((st, i) => {
@@ -4502,14 +4571,18 @@ function EnterPublic({
         {DEMO_ON_DEMAND && (
           <section className="ep-demo">
             <div>
-              <b>¿Solo querés ver cómo funciona?</b>
+              <b>{t("¿Solo querés ver cómo funciona?")}</b>
               <span className="muted">
-                Probá la demo simulada: sin wallet, sin blockchain, en tu
-                navegador.
+                {t(
+                  "Probá la demo simulada: sin wallet, sin blockchain, en tu navegador.",
+                )}
               </span>
             </div>
-            <a className="btn-outline ep-big btn-a" href="/app?demo">
-              Probar la demo
+            <a
+              className="btn-outline ep-big btn-a"
+              href={localizePath("/app?demo", lang)}
+            >
+              {t("Probar la demo")}
             </a>
           </section>
         )}
@@ -4520,50 +4593,58 @@ function EnterPublic({
 
 /** Sign-in of the simulated demo: same look as EnterPublic, demo wallets first. */
 function EnterDemo({ onEnter }: { onEnter: (a: Access) => void }) {
+  const { t, lang } = useAppLang();
   const roles: [DemoRole, IconName, string, string][] = [
     [
       "employer",
       "play",
-      "Empresa",
-      `Tiene ADA de prueba y una nómina de ${SAMPLE_SIZE} empleados. Empezá por acá.`,
+      t("Empresa"),
+      t("Tiene ADA de prueba y una nómina de {n} empleados. Empezá por acá.", {
+        n: SAMPLE_SIZE,
+      }),
     ],
     [
       "worker",
       "arrow",
-      "Trabajador",
-      "Recibe los pagos de la empresa y los cobra cuando quiere.",
+      t("Trabajador"),
+      t("Recibe los pagos de la empresa y los cobra cuando quiere."),
     ],
     [
       "admin",
       "shield",
-      "Admin",
-      "Gobierna el protocolo de la demo: pausa y comisión.",
+      t("Admin"),
+      t("Gobierna el protocolo de la demo: pausa y comisión."),
     ],
   ];
   return (
     <div className="enter-wrap">
       <main className="enter enter-public">
         <header className="ep-top">
-          <a className="logo" href="/" title="Volver a la portada">
+          <a
+            className="logo"
+            href={localizePath("/", lang)}
+            title={t("Volver a la portada")}
+          >
             <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span
             className="netpill net-demo"
-            title="Simulado en tu navegador: no hay blockchain ni plata real"
+            title={t("Simulado en tu navegador: no hay blockchain ni plata real")}
           >
-            <i /> DEMO · simulado
+            <i /> {t("DEMO · simulado")}
           </span>
-          <ThemeToggle label="Cambiar entre modo claro y oscuro" />
+          <LangSwitch />
+          <ThemeToggle label={t("Cambiar entre modo claro y oscuro")} />
         </header>
 
         <div className="ep-hero">
           <div>
-            <span className="ep-kicker">Demo sin instalar nada</span>
-            <h1>Probá Caudal con billeteras demo</h1>
+            <span className="ep-kicker">{t("Demo sin instalar nada")}</span>
+            <h1>{t("Probá Caudal con billeteras demo")}</h1>
             <p className="lead">
-              Todo pasa en tu navegador: el contrato valida cada operación, pero
-              nada se publica ni tiene valor. Elegí con quién entrar; después
-              podés cambiar de billetera desde la barra lateral.
+              {t(
+                "Todo pasa en tu navegador: el contrato valida cada operación, pero nada se publica ni tiene valor. Elegí con quién entrar; después podés cambiar de billetera desde la barra lateral.",
+              )}
             </p>
             <div className="ep-connect">
               <button
@@ -4571,24 +4652,26 @@ function EnterDemo({ onEnter }: { onEnter: (a: Access) => void }) {
                 onClick={() => onEnter({ kind: "demo", role: "employer" })}
               >
                 <Icon name="play" size={20} />
-                <span>Entrar como Empresa</span>
-                <span className="ep-found">recomendado</span>
+                <span>{t("Entrar como Empresa")}</span>
+                <span className="ep-found">{t("recomendado")}</span>
               </button>
             </div>
             <ul className="ep-facts">
               <li>
-                <Icon name="info" size={16} /> Simulación local del contrato:
-                no publica transacciones, sin wallet ni plata real
+                <Icon name="info" size={16} />{" "}
+                {t(
+                  "Simulación local del contrato: no publica transacciones, sin wallet ni plata real",
+                )}
               </li>
               <li>
-                <Icon name="lock" size={16} /> Las claves demo son públicas:
-                nunca las uses con fondos reales
+                <Icon name="lock" size={16} />{" "}
+                {t("Las claves demo son públicas: nunca las uses con fondos reales")}
               </li>
             </ul>
           </div>
 
-          <aside className="ep-roles" aria-label="Billeteras demo">
-            <span className="ep-kicker">Billeteras demo</span>
+          <aside className="ep-roles" aria-label={t("Billeteras demo")}>
+            <span className="ep-kicker">{t("Billeteras demo")}</span>
             {roles.map(([role, icon, title, text]) => (
               <button
                 key={role}
@@ -4612,13 +4695,15 @@ function EnterDemo({ onEnter }: { onEnter: (a: Access) => void }) {
 
         <section className="ep-demo">
           <div>
-            <b>¿Ya tenés Lace o Eternl en Preprod?</b>
+            <b>{t("¿Ya tenés Lace o Eternl en Preprod?")}</b>
             <span className="muted">
-              Usá la app real: pagos de verdad en la red de prueba de Cardano.
+              {t(
+                "Usá la app real: pagos de verdad en la red de prueba de Cardano.",
+              )}
             </span>
           </div>
-          <a className="btn-outline ep-big btn-a" href="/app">
-            Ir a la app real
+          <a className="btn-outline ep-big btn-a" href={localizePath("/app", lang)}>
+            {t("Ir a la app real")}
           </a>
         </section>
       </main>
@@ -4628,15 +4713,22 @@ function EnterDemo({ onEnter }: { onEnter: (a: Access) => void }) {
 
 /** Shown while a real wallet has no test ADA yet. */
 function FundCard({ address }: { address: string }) {
+  const { t } = useAppLang();
   const [copied, setCopied] = useState(false);
   return (
     <section className="panel fund-card">
-      <h3>Tu wallet no tiene ADA de prueba</h3>
+      <h3>{t("Tu wallet no tiene ADA de prueba")}</h3>
       <p className="small muted">
-        Para abrir o cobrar pagos necesitás tADA (no tiene valor). Pedilo gratis
-        en el faucet de Cardano: <b>Preprod Testnet</b> →{" "}
-        <b>Receive test ADA</b> → pegá tu dirección → <b>Request funds</b>.
-        Llega en un par de minutos; el saldo se actualiza solo.
+        {t(
+          "Para abrir o cobrar pagos necesitás tADA (no tiene valor). Pedilo gratis en el faucet de Cardano: ",
+        )}
+        <b>Preprod Testnet</b>
+        {t(" → ")}
+        <b>Receive test ADA</b>
+        {t(" → ")}
+        {t("pegá tu dirección")}
+        {t(" → ")}
+        <b>Request funds</b>. {t("Llega en un par de minutos; el saldo se actualiza solo.")}
       </p>
       <div className="row">
         <button
@@ -4648,7 +4740,7 @@ function FundCard({ address }: { address: string }) {
             });
           }}
         >
-          {copied ? "¡Copiada!" : "Copiar mi dirección"}
+          {copied ? t("¡Copiada!") : t("Copiar mi dirección")}
         </button>
         <a
           className="btn-primary btn-a"
@@ -4656,7 +4748,7 @@ function FundCard({ address }: { address: string }) {
           target="_blank"
           rel="noreferrer"
         >
-          Abrir el faucet
+          {t("Abrir el faucet")}
         </a>
       </div>
     </section>
@@ -4688,6 +4780,7 @@ function UserMenu(props: {
   onReset?: () => void;
   onExit: () => void;
 }) {
+  const { t } = useAppLang();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -4721,7 +4814,7 @@ function UserMenu(props: {
         className="avatar"
         aria-haspopup="menu"
         aria-expanded={open}
-        title="Tu cuenta"
+        title={t("Tu cuenta")}
         style={props.color ? { background: props.color } : undefined}
         onClick={() => {
           setOpen(!open);
@@ -4739,7 +4832,9 @@ function UserMenu(props: {
             )}
             {props.balance !== null && (
               <span className="muted small">
-                Saldo: {formatAda(props.balance, 2)} ADA
+                {t("Saldo: {amount} ADA", {
+                  amount: formatAda(props.balance, 2),
+                })}
               </span>
             )}
           </div>
@@ -4754,7 +4849,7 @@ function UserMenu(props: {
                 }}
               >
                 <label>
-                  Nombre que se muestra
+                  {t("Nombre que se muestra")}
                   <input
                     autoFocus
                     value={name}
@@ -4763,13 +4858,13 @@ function UserMenu(props: {
                     onChange={(e) => setName(e.target.value)}
                   />
                 </label>
-                <span className="small muted">Color del avatar</span>
+                <span className="small muted">{t("Color del avatar")}</span>
                 <div className="swatches">
                   {AVATAR_COLORS.map((c) => (
                     <button
                       type="button"
                       key={c}
-                      aria-label={`Color ${c}`}
+                      aria-label={t("Color {hex}", { hex: c })}
                       className={(color ?? AVATAR_COLORS[0]) === c ? "on" : ""}
                       style={{ background: c }}
                       onClick={() => setColor(c)}
@@ -4777,24 +4872,24 @@ function UserMenu(props: {
                   ))}
                 </div>
                 <p className="small muted">
-                  Se guarda solo en este navegador, no en la cadena.
+                  {t("Se guarda solo en este navegador, no en la cadena.")}
                 </p>
                 <div className="row">
                   <button type="submit" className="btn-primary">
-                    Guardar
+                    {t("Guardar")}
                   </button>
                   <button
                     type="button"
                     className="btn-ghost"
                     onClick={() => setEditing(false)}
                   >
-                    Cancelar
+                    {t("Cancelar")}
                   </button>
                 </div>
               </form>
             ) : (
               <button role="menuitem" onClick={startEdit}>
-                ⚙ Personalizar perfil
+                {t("⚙ Personalizar perfil")}
               </button>
             ))}
           {props.address && (
@@ -4806,7 +4901,7 @@ function UserMenu(props: {
                   .then(() => setCopied(true));
               }}
             >
-              {copied ? "✓ Dirección copiada" : "Copiar mi dirección"}
+              {copied ? t("✓ Dirección copiada") : t("Copiar mi dirección")}
             </button>
           )}
           {props.address && NETWORK === "preprod" && !SIM && (
@@ -4816,29 +4911,29 @@ function UserMenu(props: {
               target="_blank"
               rel="noreferrer"
             >
-              Ver mi wallet en el explorador
+              {t("Ver mi wallet en el explorador")}
             </a>
           )}
           <button role="menuitem" onClick={props.onAlerts}>
             {props.alerts
-              ? "🔔 Avisos del navegador: activados"
-              : "🔕 Activar avisos del navegador"}
+              ? t("🔔 Avisos del navegador: activados")
+              : t("🔕 Activar avisos del navegador")}
           </button>
           {props.onReset && (
             <button
               role="menuitem"
               onClick={() => {
                 if (
-                  confirm("¿Reiniciar la demo? Se borran los pagos simulados.")
+                  confirm(t("¿Reiniciar la demo? Se borran los pagos simulados."))
                 )
                   props.onReset!();
               }}
             >
-              Reiniciar la demo
+              {t("Reiniciar la demo")}
             </button>
           )}
           <button role="menuitem" className="danger" onClick={props.onExit}>
-            Salir (desconectar)
+            {t("Salir (desconectar)")}
           </button>
         </div>
       )}
@@ -4882,6 +4977,7 @@ function CreateStream({
   run: Runner;
   note: Noter;
 }) {
+  const { t, lang } = useAppLang();
   // Step 1: who. Step 2: how much and for how long. Step 3 is the review
   // window that opens on «Continuar», before the wallet signs.
   // A contact's address, or "other". With an empty agenda, go straight to
@@ -4901,6 +4997,7 @@ function CreateStream({
   const [assetPolicy, setAssetPolicy] = useState("");
   const [assetName, setAssetName] = useState("");
   const [showAsset, setShowAsset] = useState(false);
+  const [assetDec, setAssetDec] = useState("6");
 
   const contact = book.find((c) => c.address === pick);
   const q = pick === "other" ? other.trim() : "";
@@ -4912,21 +5009,38 @@ function CreateStream({
   const isSelf = resolved !== null && paymentKeyHash(resolved) === session.pkh;
   const known = resolved ? book.find((c) => c.address === resolved) : undefined;
 
-  const total = BigInt(
-    Math.max(0, Math.round(Number(ada.replace(",", ".")) * 1e6) || 0),
-  );
   const durationMs =
     dur === "custom"
       ? Math.max(0, Number(length) || 0) * UNITS[unit]
       : Number(dur);
+  // El nombre del token se puede escribir como texto ("USDM") o en hex.
+  const rawName = assetName.trim();
+  const nameHex =
+    rawName.length % 2 === 0 && /^[0-9a-f]*$/i.test(rawName)
+      ? rawName.toLowerCase()
+      : Array.from(new TextEncoder().encode(rawName), (b) =>
+          b.toString(16).padStart(2, "0"),
+        ).join("");
   const asset =
-    assetPolicy.trim() || assetName.trim()
-      ? { policy: assetPolicy.trim(), name: assetName.trim() }
+    assetPolicy.trim() || rawName
+      ? { policy: assetPolicy.trim().toLowerCase(), name: nameHex }
       : undefined;
   const isAda = !asset;
-  const assetUnit = isAda
-    ? "ADA"
-    : unitLabel({ assetPolicy: asset!.policy, assetName: asset!.name });
+  const assetError = asset ? validAsset(asset.policy, asset.name) : null;
+  const assetId = {
+    assetPolicy: asset?.policy ?? "",
+    assetName: asset?.name ?? "",
+  };
+  const decN = Number(assetDec);
+  const dec = isAda
+    ? 6
+    : Number.isInteger(decN) && decN >= 0 && decN <= 18
+      ? decN
+      : 0;
+  const assetUnit = isAda ? "ADA" : unitLabel(assetId);
+  // Montos del activo elegido con sus decimales (ADA: 6, lovelace).
+  const fa = (units: bigint, shown: number) => formatUnits(units, dec, shown);
+  const total = parseUnits(ada, dec);
   const rawFee = creationFee(total, config.feeBps);
   const fee = isAda ? minFee(rawFee) : rawFee;
   const deposit = BigInt(session.deployment.minDeposit);
@@ -4935,7 +5049,7 @@ function CreateStream({
   const needed = deposit + 2n * ADA + (isAda ? total + fee : 0n);
   const short = balance !== null && balance < needed;
   const perHour =
-    durationMs > 0 ? (Number(total) / 1e6 / durationMs) * 3_600_000 : 0;
+    durationMs > 0 ? (Number(total) / 10 ** dec / durationMs) * 3_600_000 : 0;
   const startMs = scheduled && startAt ? new Date(startAt).getTime() : null;
   const badStart =
     scheduled &&
@@ -4948,16 +5062,16 @@ function CreateStream({
   const problem =
     pick === "other" && q
       ? !resolved
-        ? `«${q}» no es una dirección válida ni un contacto de tu agenda.`
+        ? t("«{q}» no es una dirección válida ni un contacto de tu agenda.", { q })
         : isSelf
-          ? "Ese destinatario sos vos mismo."
+          ? t("Ese destinatario sos vos mismo.")
           : null
       : null;
 
   const submit = () =>
-    run("Abriendo pago", async (step) => {
+    run(t("Abriendo pago"), async (step) => {
       if (!resolved) throw new Error("invalid address");
-      step("armando la transacción");
+      step(t("armando la transacción"));
       const start = startMs ?? Date.now();
       const { built, id } = await session.caudal.createStream({
         recipient: resolved,
@@ -4966,48 +5080,66 @@ function CreateStream({
         end: start + durationMs,
         asset,
       });
+      if (!isAda) rememberDecimals(assetId, dec);
       const netFee = feeOf(built);
-      step("revisá la operación");
+      step(t("revisá la operación"));
       const ok = await reviewTx({
-        title: "Revisá el pago antes de firmar",
-        confirm: "Firmar y abrir el pago",
+        title: t("Revisá el pago antes de firmar"),
+        confirm: t("Firmar y abrir el pago"),
         fee: netFee,
         rows: [
-          ["Para", name || "dirección sin nombre"],
+          ["Para", name || t("dirección sin nombre")],
           ["Dirección completa", fullAddr(resolved)],
-          ["Activo", assetUnit],
-          ["Monto que fluye", `${formatAda(total, 2)} ${assetUnit}`],
+          ["Activo", isAda ? "ADA" : assetFullId(assetId)],
+          [
+            "Monto que fluye",
+            isAda
+              ? `${formatAda(total, 2)} ADA`
+              : `${fa(total, dec)} ${assetUnit} (${total} unidades base, ${dec} decimales)`,
+          ],
           ["Empieza", dateTime(start)],
           ["Termina", dateTime(start + durationMs)],
-          ["Ritmo", `${num(perHour, 4)} ${assetUnit} por hora`],
+          ["Ritmo", t("{rate} por hora", { rate: `${num(perHour, 4)} ${assetUnit}` })],
           [
-            `Comisión del protocolo (${pct(config.feeBps)}${isAda ? ", mín. 1 ADA" : ""})`,
-            `${formatAda(fee, 2)} ${assetUnit}${isAda ? effectiveFeeNote(fee, total, config.feeBps) : ""}`,
+            isAda
+              ? t("Comisión del protocolo ({fee}, mín. 1 ADA)", {
+                  fee: pct(config.feeBps),
+                })
+              : t("Comisión del protocolo ({fee})", {
+                  fee: pct(config.feeBps),
+                }),
+            `${fa(fee, isAda ? 2 : dec)} ${assetUnit}${isAda ? effectiveFeeNote(fee, total, config.feeBps, lang) : ""}`,
           ],
           [
             "Depósito reembolsable",
-            `${formatAda(deposit, 2)} ADA (vuelve cuando el pago se cierra)`,
+            t("{amount} ADA (vuelve cuando el pago se cierra)", {
+              amount: formatAda(deposit, 2),
+            }),
           ],
           [
             "Sale de tu billetera en total",
             isAda ? (
               <b key="t">
                 {netFee === null
-                  ? `${formatAda(total + fee + deposit, 2)} ADA + costo de red`
+                  ? t("{amount} ADA + costo de red", {
+                      amount: formatAda(total + fee + deposit, 2),
+                    })
                   : `${formatAda(total + fee + deposit + netFee, 2)} ADA`}
               </b>
             ) : (
               <b key="t">
-                {formatAda(total + fee, 2)} {assetUnit} +{" "}
+                {fa(total + fee, dec)} {assetUnit} +{" "}
                 {formatAda(deposit + (netFee ?? 0n), 2)} ADA
               </b>
             ),
           ],
         ],
-        note: "El trabajador va a poder cobrar lo ganado en cualquier momento. Vos podés cancelar: le pagás lo ganado hasta ese momento y te vuelve el resto.",
+        note: t(
+          "El trabajador va a poder cobrar lo ganado en cualquier momento. Vos podés cancelar: le pagás lo ganado hasta ese momento y te vuelve el resto.",
+        ),
       });
       if (!ok) return;
-      step("firmando en tu wallet");
+      step(t("firmando en tu wallet"));
       const tx = await signAndSubmit(built);
       // Details stay off-chain (no personal data in the datum).
       onMeta(
@@ -5020,11 +5152,14 @@ function CreateStream({
       if (workerName.trim() && !book.some((c) => c.address === resolved)) {
         onContacts(saveContact({ name: workerName.trim(), address: resolved }));
       }
-      step("esperando confirmación en la cadena");
+      step(t("esperando confirmación en la cadena"));
       await waitForTx(session.provider, tx);
       note(
         "mine",
-        `Abriste un pago de ${formatAda(total, 2)} ${assetUnit} para ${name ?? shortAddr(resolved)}${concept.trim() ? ` (${concept.trim()})` : ""}`,
+        t("Abriste un pago de {amount} para {name}", {
+          amount: `${fa(total, 2)} ${assetUnit}`,
+          name: `${name ?? shortAddr(resolved)}${concept.trim() ? ` (${concept.trim()})` : ""}`,
+        }),
         tx,
       );
     });
@@ -5035,21 +5170,21 @@ function CreateStream({
         <span className="icon-badge">
           <Icon name="play" />
         </span>
-        <h2>Crear pago</h2>
+        <h2>{t("Crear pago")}</h2>
       </div>
       <div className="card-body">
         <label>
-          Trabajador
+          {t("Trabajador")}
           <select value={pick} onChange={(e) => setPick(e.target.value)}>
             {book.length > 0 && (
-              <option value="">Seleccioná un trabajador</option>
+              <option value="">{t("Seleccioná un trabajador")}</option>
             )}
             {book.map((c) => (
               <option key={c.address} value={c.address}>
                 {displayName(c)} · {shortAddr(c.address)}
               </option>
             ))}
-            <option value="other">+ Agregar trabajador nuevo…</option>
+            <option value="other">{t("+ Agregar trabajador nuevo…")}</option>
           </select>
         </label>
         {pick === "other" && (
@@ -5057,19 +5192,19 @@ function CreateStream({
             <input
               value={other}
               onChange={(e) => setOther(e.target.value)}
-              placeholder="Pegá su dirección: addr_test1…"
+              placeholder={t("Pegá su dirección: addr_test1…")}
               className={problem ? "invalid" : resolved ? "valid" : ""}
             />
             <input
               value={workerName}
               onChange={(e) => setWorkerName(e.target.value)}
-              placeholder="Su nombre, para guardarlo en tu agenda (opcional)"
+              placeholder={t("Su nombre, para guardarlo en tu agenda (opcional)")}
             />
             {!q && (
               <p className="small muted">
-                Pedile a la persona su dirección de Cardano Preprod (en Lace:
-                «Recibir» → copiar). ¿Querés probar solo? En Lace creá una
-                segunda cuenta y usá su dirección: no podés pagarte a la misma.
+                {t(
+                  "Pedile a la persona su dirección de Cardano Preprod (en Lace: «Recibir» → copiar). ¿Querés probar solo? En Lace creá una segunda cuenta y usá su dirección: no podés pagarte a la misma.",
+                )}
               </p>
             )}
           </>
@@ -5080,15 +5215,15 @@ function CreateStream({
           <p className="hint-ok small">
             {shortAddr(resolved)} ·{" "}
             {verifiedRecipient ? (
-              <span className="verified">✓ certificó su billetera</span>
+              <span className="verified">{t("✓ certificó su billetera")}</span>
             ) : (
-              <span className="muted">sin certificar</span>
+              <span className="muted">{t("sin certificar")}</span>
             )}
           </p>
         ) : null}
 
         <label>
-          Monto
+          {t("Monto")}
           <div className="suffix">
             <input
               value={ada}
@@ -5099,14 +5234,14 @@ function CreateStream({
           </div>
         </label>
         <label>
-          Duración
+          {t("Duración")}
           <select value={dur} onChange={(e) => setDur(e.target.value)}>
             {DURATIONS.map((x) => (
               <option key={x.ms} value={String(x.ms)}>
-                {x.label}
+                {t(x.label)}
               </option>
             ))}
-            <option value="custom">Personalizada…</option>
+            <option value="custom">{t("Personalizada…")}</option>
           </select>
         </label>
         {dur === "custom" && (
@@ -5120,27 +5255,29 @@ function CreateStream({
               value={unit}
               onChange={(e) => setUnit(e.target.value as Unit)}
             >
-              <option value="min">minutos</option>
-              <option value="h">horas</option>
-              <option value="d">días</option>
+              <option value="min">{t("minutos")}</option>
+              <option value="h">{t("horas")}</option>
+              <option value="d">{t("días")}</option>
             </select>
           </div>
         )}
 
         <button className="btn-link more" onClick={() => setMore((x) => !x)}>
-          {more ? "− Menos opciones" : "+ Concepto, empresa o fecha de inicio"}
+          {more
+            ? t("− Menos opciones")
+            : t("+ Concepto, empresa o fecha de inicio")}
         </button>
         {more && (
           <>
             <input
               value={concept}
               onChange={(e) => setConcept(e.target.value)}
-              placeholder="Puesto o concepto (ej. Desarrollo frontend)"
+              placeholder={t("Puesto o concepto (ej. Desarrollo frontend)")}
             />
             <input
               value={company}
               onChange={(e) => setCompany(e.target.value)}
-              placeholder="Empresa (opcional)"
+              placeholder={t("Empresa (opcional)")}
             />
             <div className="row nowrap">
               <label className="check">
@@ -5149,7 +5286,7 @@ function CreateStream({
                   checked={scheduled}
                   onChange={(e) => setScheduled(e.target.checked)}
                 />
-                Programar inicio
+                {t("Programar inicio")}
               </label>
               {scheduled && (
                 <input
@@ -5161,7 +5298,7 @@ function CreateStream({
               )}
             </div>
             <p className="small muted">
-              Estos datos quedan solo en tu navegador, no en la cadena.
+              {t("Estos datos quedan solo en tu navegador, no en la cadena.")}
             </p>
           </>
         )}
@@ -5170,23 +5307,36 @@ function CreateStream({
           className="btn-link more"
           onClick={() => setShowAsset((x) => !x)}
         >
-          {showAsset ? "− Quitar activo" : "+ Pagar con un token (no ADA)"}
+          {showAsset
+            ? t("− Quitar activo")
+            : t("+ Pagar con un token (no ADA)")}
         </button>
         {showAsset && (
           <>
             <input
               value={assetPolicy}
               onChange={(e) => setAssetPolicy(e.target.value)}
-              placeholder="Policy ID del token (hex)"
+              placeholder={t("Policy ID del token (hex)")}
             />
             <input
               value={assetName}
               onChange={(e) => setAssetName(e.target.value)}
-              placeholder="Nombre del token (hex, opcional)"
+              placeholder={t("Nombre del token (texto o hex, opcional)")}
             />
+            <label className="small">
+              {t("Decimales del token")}{" "}
+              <input
+                value={assetDec}
+                onChange={(e) => setAssetDec(e.target.value)}
+                inputMode="numeric"
+                style={{ width: "4em" }}
+              />
+            </label>
+            {assetError && <p className="err small">{assetError}</p>}
             <p className="small muted">
-              Dejalo vacío para pagar en ADA. El depósito y el costo de red
-              siempre son ADA; el monto y la comisión son del token.
+              {t(
+                "Dejalo vacío para pagar en ADA. El depósito y el costo de red siempre son ADA; el monto y la comisión son del token.",
+              )}
             </p>
           </>
         )}
@@ -5194,47 +5344,58 @@ function CreateStream({
         <dl className="feebox">
           <div>
             <dt>
-              <Icon name="play" size={16} /> Ritmo
+              <Icon name="play" size={16} /> {t("Ritmo")}
             </dt>
-            <dd>{num(perHour, 4)} {assetUnit}/h</dd>
+            <dd>
+              {num(perHour, 4)} {assetUnit}/h
+            </dd>
           </div>
           <div>
             <dt>
-              <Icon name="info" size={16} /> Comisión ({pct(config.feeBps)}
-              {isAda ? ", mín. 1 ADA" : ""})
+              <Icon name="info" size={16} />{" "}
+              {isAda
+                ? t("Comisión ({fee}, mín. 1 ADA)", {
+                    fee: pct(config.feeBps),
+                  })
+                : t("Comisión ({fee})", { fee: pct(config.feeBps) })}
             </dt>
             <dd>
-              {formatAda(fee, 2)} {assetUnit}
+              {fa(fee, isAda ? 2 : dec)} {assetUnit}
               {isAda && total > 0n && (
                 <small className="muted">
-                  {effectiveFeeNote(fee, total, config.feeBps)}
+                  {effectiveFeeNote(fee, total, config.feeBps, lang)}
                 </small>
               )}
             </dd>
           </div>
           <div>
             <dt>
-              <Icon name="shield" size={16} /> Depósito reembolsable
+              <Icon name="shield" size={16} /> {t("Depósito reembolsable")}
             </dt>
             <dd>{formatAda(deposit, 2)} ADA</dd>
           </div>
           <div className="total">
-            <dt>Sale de tu billetera</dt>
+            <dt>{t("Sale de tu billetera")}</dt>
             <dd>
-              ≈ {isAda
+              ≈{" "}
+              {isAda
                 ? `${formatAda(total + fee + deposit, 2)} ADA`
-                : `${formatAda(total + fee, 2)} ${assetUnit} + ${formatAda(deposit, 2)} ADA`}
+                : `${fa(total + fee, dec)} ${assetUnit} + ${formatAda(deposit, 2)} ADA`}
             </dd>
           </div>
         </dl>
 
+        {isAda && <FeeExamples feeBps={config.feeBps} />}
+
         {short && (
           <div className="hint-warn small">
-            No te alcanza: tenés {formatAda(balance ?? 0n, 2)} ADA y necesitás ≈{" "}
-            {formatAda(needed, 2)}.
+            {t("No te alcanza: tenés {have} ADA y necesitás ≈ {need}.", {
+              have: formatAda(balance ?? 0n, 2),
+              need: formatAda(needed, 2),
+            })}
             {onFaucet && (
               <button className="btn-link" onClick={onFaucet}>
-                Fondear ahora
+                {t("Fondear ahora")}
               </button>
             )}
           </div>
@@ -5249,17 +5410,18 @@ function CreateStream({
             isSelf ||
             total <= 0n ||
             durationMs <= 0 ||
+            assetError !== null ||
             short ||
             badStart
           }
           onClick={submit}
         >
           {config.paused
-            ? "Protocolo en pausa: no se abren pagos nuevos"
-            : "Continuar →"}
+            ? t("Protocolo en pausa: no se abren pagos nuevos")
+            : t("Continuar →")}
         </button>
         <p className="small muted center">
-          Antes de firmar vas a ver el detalle completo.
+          {t("Antes de firmar vas a ver el detalle completo.")}
         </p>
       </div>
     </section>
@@ -5291,7 +5453,11 @@ function StreamCard({
   run: Runner;
   note: Noter;
 }) {
+  const { t } = useAppLang();
   const d = stream.datum;
+  // Montos del activo del pago, con sus decimales (ADA: 6).
+  const dec = assetDecimals(d);
+  const fa = (units: bigint, shown: number) => formatUnits(units, dec, shown);
   const flowed = accruedPaused(
     d.total,
     d.start,
@@ -5319,67 +5485,91 @@ function StreamCard({
       : isPaused
         ? "en pausa"
         : "activo";
-  const perHour = (Number(d.total) / 1e6 / (d.end - d.start)) * 3_600_000;
+  const perHour =
+    (Number(d.total) / 10 ** dec / (d.end - d.start)) * 3_600_000;
   const [open, setOpen] = useState(false);
 
   const claim = () =>
-    run("Cobrando", async (step) => {
+    run(t("Cobrando"), async (step) => {
       if (!session) return;
-      step("armando la transacción");
+      step(t("armando la transacción"));
       const { built, amount } = await session.caudal.claim(stream);
       const final = amount + d.withdrawn === d.total;
       const netFee = feeOf(built);
-      step("revisá la operación");
+      step(t("revisá la operación"));
       const ok = await reviewTx({
-        title: final ? "Revisá tu último cobro" : "Revisá tu cobro",
-        confirm: `Firmar y cobrar ${formatAda(amount, 2)} ${unitLabel(d)}`,
+        title: final ? t("Revisá tu último cobro") : t("Revisá tu cobro"),
+        confirm: t("Firmar y cobrar {amount}", {
+          amount: `${fa(amount, 2)} ${unitLabel(d)}`,
+        }),
         fee: netFee,
         rows: [
           ["De", meta?.company ?? nameOf(d.sender)],
           [
             "Disponible que cobrás ahora",
-            <b key="a">{formatAda(amount, 6)} {unitLabel(d)}</b>,
+            <b key="a">
+              {fa(amount, 6)} {unitLabel(d)}
+            </b>,
           ],
-          ["Ya cobrado antes", `${formatAda(d.withdrawn, 2)} ${unitLabel(d)}`],
+          ["Ya cobrado antes", `${fa(d.withdrawn, 2)} ${unitLabel(d)}`],
           [
             "Todavía no devengado",
-            `${formatAda(d.total - d.withdrawn - amount, 2)} ${unitLabel(d)}`,
+            `${fa(d.total - d.withdrawn - amount, 2)} ${unitLabel(d)}`,
           ],
           [
             "Llega a tu billetera (menos el costo de red)",
-            netFee === null
-              ? `${formatAda(amount, 4)} ADA menos el costo de red`
-              : `≈ ${formatAda(amount - netFee, 4)} ADA`,
+            dec === 6 && unitLabel(d) === "ADA"
+              ? netFee === null
+                ? t("{amount} ADA menos el costo de red", {
+                    amount: fa(amount, 4),
+                  })
+                : t("≈ {amount} ADA", { amount: fa(amount - netFee, 4) })
+              : t("{amount} (el costo de red se paga en ADA)", {
+                  amount: `${fa(amount, 4)} ${unitLabel(d)}`,
+                }),
           ],
         ],
         note: final
-          ? "Es el último cobro: el pago se cierra y el depósito vuelve a la empresa."
-          : "El contrato paga todo lo disponible hasta este momento; el resto sigue fluyendo.",
+          ? t(
+              "Es el último cobro: el pago se cierra y el depósito vuelve a la empresa.",
+            )
+          : t(
+              "El contrato paga todo lo disponible hasta este momento; el resto sigue fluyendo.",
+            ),
       });
       if (!ok) return;
       if (final) closedByMe.add(stream.id);
-      step("firmando en tu wallet");
+      step(t("firmando en tu wallet"));
       const tx = await signAndSubmit(built);
-      step("esperando confirmación en la cadena");
+      step(t("esperando confirmación en la cadena"));
       await waitForTx(session.provider, tx);
       note(
         "mine",
         final
-          ? `Cobraste los últimos ${formatAda(amount, 2)} ${unitLabel(d)}: pago completado y cerrado. El depósito volvió a ${nameOf(d.sender)}`
-          : `Cobraste ${formatAda(amount, 2)} ${unitLabel(d)} de ${nameOf(d.sender)}`,
+          ? t(
+              "Cobraste los últimos {amount}: pago completado y cerrado. El depósito volvió a {name}",
+              {
+                amount: `${fa(amount, 2)} ${unitLabel(d)}`,
+                name: nameOf(d.sender),
+              },
+            )
+          : t("Cobraste {amount} de {company}", {
+              amount: `${fa(amount, 2)} ${unitLabel(d)}`,
+              company: nameOf(d.sender),
+            }),
         tx,
       );
     });
 
   const cancel = () =>
-    run("Cancelando", async (step) => {
+    run(t("Cancelando"), async (step) => {
       if (!session) return;
-      step("armando la transacción");
+      step(t("armando la transacción"));
       const { built, toRecipient } = await session.caudal.cancel(stream);
-      step("revisá la operación");
+      step(t("revisá la operación"));
       const ok = await reviewTx({
-        title: "Revisá la cancelación",
-        confirm: "Firmar y cancelar el pago",
+        title: t("Revisá la cancelación"),
+        confirm: t("Firmar y cancelar el pago"),
         danger: true,
         fee: feeOf(built),
         rows: [
@@ -5387,88 +5577,107 @@ function StreamCard({
           ["Dirección del trabajador", fullAddr(d.recipient)],
           [
             "Recibe lo ganado hasta ahora",
-            <b key="r">{formatAda(toRecipient, 4)} {unitLabel(d)}</b>,
+            <b key="r">
+              {fa(toRecipient, 4)} {unitLabel(d)}
+            </b>,
           ],
           [
             "Vuelve a vos",
-            `${formatAda(d.total - d.withdrawn - toRecipient, 2)} ${unitLabel(d)} + ${formatAda(d.deposit, 2)} ADA de depósito`,
+            t("{amount} + {deposit} ADA de depósito", {
+              amount: `${fa(d.total - d.withdrawn - toRecipient, 2)} ${unitLabel(d)}`,
+              deposit: formatAda(d.deposit, 2),
+            }),
           ],
         ],
-        note: `Se paga lo ganado hasta que confirme la red (máx. ${TX_TTL_MS / 60_000} min), así que el trabajador puede recibir un poco más. No se puede deshacer.`,
+        note: t(
+          "Se paga lo ganado hasta que confirme la red (máx. {min} min), así que el trabajador puede recibir un poco más. No se puede deshacer.",
+          { min: TX_TTL_MS / 60_000 },
+        ),
       });
       if (!ok) return;
       closedByMe.add(stream.id);
-      step("firmando en tu wallet");
+      step(t("firmando en tu wallet"));
       const tx = await signAndSubmit(built);
-      step("esperando confirmación en la cadena");
+      step(t("esperando confirmación en la cadena"));
       await waitForTx(session.provider, tx);
       note(
         "mine",
-        `Cancelaste el pago: ${formatAda(toRecipient, 2)} ADA a ${nameOf(d.recipient)}, el resto volvió a vos`,
+        t("Cancelaste el pago: {amount} a {name}, el resto volvió a vos", {
+          amount: `${fa(toRecipient, 2)} ${unitLabel(d)}`,
+          name: nameOf(d.recipient),
+        }),
         tx,
       );
     });
 
   const pause = () =>
-    run("Pausando", async (step) => {
+    run(t("Pausando"), async (step) => {
       if (!session) return;
-      step("armando la transacción");
+      step(t("armando la transacción"));
       const built = await session.caudal.pause(stream);
-      step("revisá la operación");
+      step(t("revisá la operación"));
       const ok = await reviewTx({
-        title: "Revisá la pausa",
-        confirm: "Firmar y pausar",
+        title: t("Revisá la pausa"),
+        confirm: t("Firmar y pausar"),
         fee: feeOf(built),
         rows: [
           ["Trabajador", meta?.worker ?? nameOf(d.recipient)],
           ["Disponible ahora", `${formatAda(available, 2)} ${unitLabel(d)}`],
           [
             "Al reanudar",
-            "el reloj sigue desde donde quedó; el pago termina más tarde",
+            t("el reloj sigue desde donde quedó; el pago termina más tarde"),
           ],
         ],
-        note: "El trabajador conserva todo lo devengado y puede cobrarlo mientras está en pausa. Solo se frena el tiempo que falta fluir.",
+        note: t(
+          "El trabajador conserva todo lo devengado y puede cobrarlo mientras está en pausa. Solo se frena el tiempo que falta fluir.",
+        ),
       });
       if (!ok) return;
-      step("firmando en tu wallet");
+      step(t("firmando en tu wallet"));
       const tx = await signAndSubmit(built);
-      step("esperando confirmación en la cadena");
+      step(t("esperando confirmación en la cadena"));
       await waitForTx(session.provider, tx);
       note(
         "mine",
-        `Pausaste el pago a ${meta?.worker ?? nameOf(d.recipient)}: el reloj quedó congelado`,
+        t("Pausaste el pago a {name}: el reloj quedó congelado", {
+          name: meta?.worker ?? nameOf(d.recipient),
+        }),
         tx,
       );
     });
 
   const resume = () =>
-    run("Reanudando", async (step) => {
+    run(t("Reanudando"), async (step) => {
       if (!session) return;
-      step("armando la transacción");
+      step(t("armando la transacción"));
       const built = await session.caudal.resume(stream);
-      step("revisá la operación");
+      step(t("revisá la operación"));
       const ok = await reviewTx({
-        title: "Revisá la reanudación",
-        confirm: "Firmar y reanudar",
+        title: t("Revisá la reanudación"),
+        confirm: t("Firmar y reanudar"),
         fee: feeOf(built),
         rows: [
           ["Trabajador", meta?.worker ?? nameOf(d.recipient)],
           ["Pausado", timeLeft(pausedMs)],
           [
             "Al reanudar",
-            "el pago vuelve a fluir y termina más tarde por el tiempo pausado",
+            t("el pago vuelve a fluir y termina más tarde por el tiempo pausado"),
           ],
         ],
-        note: "El trabajador no pierde nada: el tiempo pausado se suma al final del pago.",
+        note: t(
+          "El trabajador no pierde nada: el tiempo pausado se suma al final del pago.",
+        ),
       });
       if (!ok) return;
-      step("firmando en tu wallet");
+      step(t("firmando en tu wallet"));
       const tx = await signAndSubmit(built);
-      step("esperando confirmación en la cadena");
+      step(t("esperando confirmación en la cadena"));
       await waitForTx(session.provider, tx);
       note(
         "mine",
-        `Reanudaste el pago a ${meta?.worker ?? nameOf(d.recipient)}: volvió a fluir`,
+        t("Reanudaste el pago a {name}: volvió a fluir", {
+          name: meta?.worker ?? nameOf(d.recipient),
+        }),
         tx,
       );
     });
@@ -5479,31 +5688,26 @@ function StreamCard({
   const subtitle =
     meta?.concept ??
     (isRecipient
-      ? "te paga"
+      ? t("te paga")
       : isSender
-        ? "trabajador"
-        : `pagado por ${meta?.company ?? nameOf(d.sender)}`);
+        ? t("trabajador")
+        : t("pagado por {company}", {
+            company: meta?.company ?? nameOf(d.sender),
+          }));
   const pivot = now < d.start ? d.start : effectiveEnd;
   const pivotDate = new Date(pivot);
   const sameDay = pivotDate.toDateString() === new Date(now).toDateString();
-  const day = pivotDate.toLocaleDateString("es-AR", {
-    day: "numeric",
-    month: "short",
-  });
+  const day = dayMonth(pivot);
   const endLabel = done
-    ? "Terminó"
+    ? t("Terminó")
     : now < d.start
       ? sameDay
-        ? "Empieza hoy"
-        : `Empieza el ${day}`
+        ? t("Empieza hoy")
+        : t("Empieza el {day}", { day })
       : sameDay
-        ? "Finaliza hoy"
-        : `Finaliza el ${day}`;
-  const endTime = pivotDate.toLocaleTimeString("es-AR", {
-    hour12: false,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+        ? t("Finaliza hoy")
+        : t("Finaliza el {day}", { day });
+  const endTime = hourMinute(pivot);
   const endingSoon =
     !done && now >= d.start && now < d.end && d.end - now <= 24 * 3_600_000;
 
@@ -5519,7 +5723,9 @@ function StreamCard({
             {verified && (
               <span
                 className="verified"
-                title="El trabajador firmó con su billetera que la controla"
+                title={t(
+                  "El trabajador firmó con su billetera que la controla",
+                )}
               >
                 {" "}
                 ✓
@@ -5529,8 +5735,10 @@ function StreamCard({
           <small className="muted">{subtitle}</small>
         </div>
         <div className="pay-avail">
-          <small>Disponible para cobrar</small>
-          <strong>{formatAda(available, 2)} {unitLabel(d)}</strong>
+          <small>{t("Disponible para cobrar")}</small>
+          <strong>
+            {fa(available, 2)} {unitLabel(d)}
+          </strong>
         </div>
         <div
           className={`pay-end${endingSoon ? " ending-soon" : ""}`}
@@ -5539,7 +5747,7 @@ function StreamCard({
           <Icon name="cal" size={22} />
           <div>
             <small>
-              {endingSoon ? "Termina pronto · " : ""}
+              {endingSoon ? t("Termina pronto · ") : ""}
               {endLabel}
             </small>
             <b>{endTime}</b>
@@ -5555,31 +5763,37 @@ function StreamCard({
       </div>
       <div className="split small">
         <span>
-          <i className="sw sw-avail" /> Disponible{" "}
-          <b>{formatAda(available, 2)}</b>
+          <i className="sw sw-avail" /> {t("Disponible")}{" "}
+          <b>{fa(available, 2)}</b>
         </span>
         <span>
-          <i className="sw sw-claimed" /> Ya cobrado{" "}
-          <b>{formatAda(d.withdrawn, 2)}</b>
+          <i className="sw sw-claimed" /> {t("Ya cobrado")}{" "}
+          <b>{fa(d.withdrawn, 2)}</b>
         </span>
         <span>
-          <i className="sw sw-future" /> Sin devengar{" "}
-          <b>{formatAda(d.total - flowed, 2)}</b>
+          <i className="sw sw-future" /> {t("Sin devengar")}{" "}
+          <b>{fa(d.total - flowed, 2)}</b>
         </span>
-        <span className="muted">de {formatAda(d.total, 2)} {unitLabel(d)}</span>
+        <span className="muted">
+          {t("de {amount}", {
+            amount: `${fa(d.total, 2)} ${unitLabel(d)}`,
+          })}
+        </span>
       </div>
       <div className="pay-foot">
         <button className="btn-outline" onClick={() => setOpen((o) => !o)}>
-          {open ? "Ocultar detalles" : "Ver detalles"}
+          {open ? t("Ocultar detalles") : t("Ver detalles")}
         </button>
         {isSender && (
           <button
             className="btn-text"
             disabled={disabled}
             onClick={cancel}
-            title="Paga lo ganado al trabajador y te devuelve el resto. Antes de firmar ves el detalle."
+            title={t(
+              "Paga lo ganado al trabajador y te devuelve el resto. Antes de firmar ves el detalle.",
+            )}
           >
-            Cancelar pago
+            {t("Cancelar pago")}
           </button>
         )}
         {isSender && !done && session?.caudal.supportsPause && (
@@ -5589,30 +5803,36 @@ function StreamCard({
             onClick={isPaused ? resume : pause}
             title={
               isPaused
-                ? "Vuelve a fluir desde donde quedó; el final se corre por el tiempo pausado."
-                : "Congela el reloj. El trabajador conserva lo devengado y puede cobrarlo."
+                ? t(
+                    "Vuelve a fluir desde donde quedó; el final se corre por el tiempo pausado.",
+                  )
+                : t(
+                    "Congela el reloj. El trabajador conserva lo devengado y puede cobrarlo.",
+                  )
             }
           >
-            {isPaused ? "Reanudar" : "Pausar"}
+            {isPaused ? t("Reanudar") : t("Pausar")}
           </button>
         )}
         <span className="grow" />
         {!isSender && !isRecipient && (
           <small
             className="muted"
-            title="Solo el trabajador puede cobrar y solo quien abrió el pago puede cancelarlo: lo exige el contrato con la firma de su billetera."
+            title={t(
+              "Solo el trabajador puede cobrar y solo quien abrió el pago puede cancelarlo: lo exige el contrato con la firma de su billetera.",
+            )}
           >
             {role === "employer"
-              ? "Lo abrió otra billetera"
+              ? t("Lo abrió otra billetera")
               : role === "worker"
-                ? "Cobra solo la billetera del trabajador"
-                : "Solo lectura"}
+                ? t("Cobra solo la billetera del trabajador")
+                : t("Solo lectura")}
           </small>
         )}
         {isSender && !isRecipient && available > 0n && (
-          <small className="muted">cobra el trabajador</small>
+          <small className="muted">{t("cobra el trabajador")}</small>
         )}
-        <span className={`pill pill-${status}`}>{status}</span>
+        <span className={`pill pill-${status}`}>{t(status)}</span>
         {isRecipient && (
           <button
             className="btn-primary"
@@ -5620,44 +5840,52 @@ function StreamCard({
             onClick={claim}
             title={
               paused
-                ? "El protocolo está en pausa, pero lo ganado siempre se puede cobrar"
+                ? t(
+                    "El protocolo está en pausa, pero lo ganado siempre se puede cobrar",
+                  )
                 : ""
             }
           >
-            Cobrar {formatAda(available, 2)} ADA
+            {t("Cobrar {amount}", {
+              amount: `${fa(available, 2)} ${unitLabel(d)}`,
+            })}
           </button>
         )}
       </div>
       {open && (
         <dl className="feebox pay-details">
           <div>
-            <dt>Ritmo</dt>
-            <dd>{num(perHour, 4)} {unitLabel(d)}/h</dd>
+            <dt>{t("Ritmo")}</dt>
+            <dd>
+              {num(perHour, 4)} {unitLabel(d)}/h
+            </dd>
           </div>
           <div>
-            <dt>Empieza / termina</dt>
+            <dt>{t("Empieza / termina")}</dt>
             <dd>
               {dateTime(d.start)} → {dateTime(effectiveEnd)}
             </dd>
           </div>
           <div>
-            <dt>Queda</dt>
-            <dd>{done ? "nada: ya fluyó todo" : timeLeft(effectiveEnd - now)}</dd>
+            <dt>{t("Queda")}</dt>
+            <dd>
+              {done ? t("nada: ya fluyó todo") : timeLeft(effectiveEnd - now)}
+            </dd>
           </div>
           <div>
-            <dt>Trabajador</dt>
+            <dt>{t("Trabajador")}</dt>
             <dd>{fullAddr(d.recipient)}</dd>
           </div>
           <div>
-            <dt>Empresa</dt>
+            <dt>{t("Empresa")}</dt>
             <dd>{fullAddr(d.sender)}</dd>
           </div>
           <div>
-            <dt>Depósito reembolsable</dt>
+            <dt>{t("Depósito reembolsable")}</dt>
             <dd>{formatAda(d.deposit, 2)} ADA</dd>
           </div>
           <div>
-            <dt>ID del pago</dt>
+            <dt>{t("ID del pago")}</dt>
             <dd>
               <code className="addr">{stream.id}</code>
             </dd>
@@ -5683,33 +5911,35 @@ function Identity({
   note: Noter;
   onProof: () => void;
 }) {
+  const { t } = useAppLang();
   const certify = () =>
-    run("Certificando", async (step) => {
-      step("firmá el mensaje en tu billetera");
+    run(t("Certificando"), async (step) => {
+      step(t("firmá el mensaje en tu billetera"));
       await signProof(session.wallet, session.address);
       onProof();
       note(
         "mine",
-        "Certificaste tu billetera: firmaste que la controlás (CIP-30 signData)",
+        t(
+          "Certificaste tu billetera: firmaste que la controlás (CIP-30 signData)",
+        ),
       );
     });
 
   return (
     <section className="panel">
       <div className="panel-head">
-        <h3>Identidad</h3>
+        <h3>{t("Identidad")}</h3>
         <span className={`pill ${verified ? "pill-activo" : ""}`}>
-          {verified ? "✓ certificada" : "sin certificar"}
+          {verified ? t("✓ certificada") : t("sin certificar")}
         </span>
       </div>
       <p className="small muted">
-        En Caudal la identidad es la billetera: solo quien firma con la clave
-        del trabajador puede cobrar, y el contrato lo exige. Para que el
-        empleador sepa que la dirección es tuya, firmá un mensaje (sin costo y
-        sin publicar nada).
+        {t(
+          "En Caudal la identidad es la billetera: solo quien firma con la clave del trabajador puede cobrar, y el contrato lo exige. Para que el empleador sepa que la dirección es tuya, firmá un mensaje (sin costo y sin publicar nada).",
+        )}
       </p>
       <button className="btn-ghost wide" disabled={disabled} onClick={certify}>
-        {verified ? "Volver a firmar" : "Certificar mi billetera"}
+        {verified ? t("Volver a firmar") : t("Certificar mi billetera")}
       </button>
     </section>
   );
@@ -5730,6 +5960,7 @@ function Governance({
   run: Runner;
   note: Noter;
 }) {
+  const { t } = useAppLang();
   const [fee, setFee] = useState("");
 
   const change = (target: { paused: boolean; feeBps: number }, label: string) =>
@@ -5740,7 +5971,7 @@ function Governance({
       if (p && p.paused === target.paused && p.feeBps === target.feeBps) {
         applyAfter = p.applyAfter;
       } else {
-        step("proponiendo el cambio");
+        step(t("proponiendo el cambio"));
         const proposal = await session.settings.proposeConfig(target);
         const tx = await signAndSubmit(proposal.built);
         await waitForTx(session.provider, tx);
@@ -5750,21 +5981,29 @@ function Governance({
         // A real time-lock (e.g. 24 h): announce now, apply later.
         note(
           "mine",
-          `Cambio anunciado (pausa=${target.paused}, fee=${target.feeBps} bps). Se puede aplicar desde ${new Date(applyAfter).toLocaleString("es-AR", { hour12: false })}`,
+          t(
+            "Cambio anunciado (pausa={paused}, fee={fee} bps). Se puede aplicar desde {when}",
+            {
+              paused: target.paused ? t("sí") : t("no"),
+              fee: target.feeBps,
+              when: dateTime(applyAfter),
+            },
+          ),
         );
         return;
       }
-      step(
-        `time-lock hasta las ${new Date(applyAfter).toLocaleTimeString("es-AR", { hour12: false })}`,
-      );
+      step(t("time-lock hasta las {time}", { time: timeOf(applyAfter) }));
       await waitUntilChain(session.provider, applyAfter);
-      step("aplicando");
+      step(t("aplicando"));
       const apply = await session.settings.apply();
       const tx = await signAndSubmit(apply);
       await waitForTx(session.provider, tx);
       note(
         "mine",
-        `Aplicaste: pausa=${target.paused}, fee=${target.feeBps} bps`,
+        t("Aplicaste: pausa={paused}, fee={fee} bps", {
+          paused: target.paused ? t("sí") : t("no"),
+          fee: target.feeBps,
+        }),
         tx,
       );
     });
@@ -5772,23 +6011,25 @@ function Governance({
   return (
     <section className="panel">
       <div className="panel-head">
-        <h3>Gobernanza</h3>
+        <h3>{t("Gobernanza")}</h3>
         {config && (
           <span
             className={`pill ${config.paused ? "pill-en-pausa" : "pill-activo"}`}
           >
-            {config.paused ? "en pausa" : "activo"}
+            {config.paused ? t("en pausa") : t("activo")}
           </span>
         )}
       </div>
       {config?.pending && (
         <div className="hint-warn small">
-          Cambio anunciado: pausa={config.pending.paused ? "sí" : "no"}, fee=
-          {config.pending.feeBps} bps. Aplicable desde{" "}
-          {new Date(config.pending.applyAfter).toLocaleString("es-AR", {
-            hour12: false,
-          })}
-          .
+          {t(
+            "Cambio anunciado: pausa={paused}, fee={fee} bps. Aplicable desde {when}.",
+            {
+              paused: config.pending.paused ? t("sí") : t("no"),
+              fee: config.pending.feeBps,
+              when: dateTime(config.pending.applyAfter),
+            },
+          )}
           {isAdmin && Date.now() >= config.pending.applyAfter && (
             <button
               className="btn-link"
@@ -5799,11 +6040,11 @@ function Governance({
                     paused: config.pending!.paused,
                     feeBps: config.pending!.feeBps,
                   },
-                  "Aplicando cambio",
+                  t("Aplicando cambio"),
                 )
               }
             >
-              Aplicar ahora
+              {t("Aplicar ahora")}
             </button>
           )}
         </div>
@@ -5816,24 +6057,30 @@ function Governance({
                 className="btn-primary"
                 disabled={disabled}
                 onClick={() =>
-                  change({ paused: false, feeBps: config.feeBps }, "Reanudando")
+                  change(
+                    { paused: false, feeBps: config.feeBps },
+                    t("Reanudando"),
+                  )
                 }
               >
-                ▶ Reanudar
+                {t("▶ Reanudar")}
               </button>
             ) : (
               <button
                 className="btn-danger"
                 disabled={disabled}
                 onClick={() =>
-                  change({ paused: true, feeBps: config.feeBps }, "Pausando")
+                  change(
+                    { paused: true, feeBps: config.feeBps },
+                    t("Pausando"),
+                  )
                 }
               >
-                ❚❚ Pausar
+                {t("❚❚ Pausar")}
               </button>
             )}
             <input
-              placeholder="fee bps"
+              placeholder={t("fee bps")}
               value={fee}
               onChange={(e) => setFee(e.target.value)}
               inputMode="numeric"
@@ -5849,26 +6096,27 @@ function Governance({
               onClick={() =>
                 change(
                   { paused: config.paused, feeBps: Number(fee) },
-                  "Cambiando fee",
+                  t("Cambiando fee"),
                 )
               }
-              title={`Máximo ${session?.deployment.maxFeeBps} bps (tope del contrato)`}
+              title={t("Máximo {n} bps (tope del contrato)", {
+                n: session?.deployment.maxFeeBps ?? 0,
+              })}
             >
-              Fijar
+              {t("Fijar")}
             </button>
           </div>
           <p className="small muted">
-            Todo cambio se anuncia primero y se aplica después del time-lock de
-            Settings (contracts-library). La pausa solo frena streams nuevos:
-            cobrar y cancelar siguen funcionando.
+            {t(
+              "Todo cambio se anuncia primero y se aplica después del time-lock de Settings (contracts-library). La pausa solo frena streams nuevos: cobrar y cancelar siguen funcionando.",
+            )}
           </p>
         </>
       ) : (
         <p className="small muted">
-          Pausa y comisión las controla la clave admin, siempre con aviso previo
-          (time-lock). La pausa solo frena streams nuevos: lo ganado siempre se
-          puede cobrar. La comisión nunca puede superar el tope fijado en el
-          contrato.
+          {t(
+            "Pausa y comisión las controla la clave admin, siempre con aviso previo (time-lock). La pausa solo frena streams nuevos: lo ganado siempre se puede cobrar. La comisión nunca puede superar el tope fijado en el contrato.",
+          )}
         </p>
       )}
     </section>
@@ -5888,16 +6136,25 @@ function mainAmount(e: HistoryEvent): bigint {
   return e.kind === "create" ? e.total : e.toRecipient;
 }
 
-function detail(e: HistoryEvent): string {
+function detail(e: HistoryEvent, lang: Lang = "es"): string {
   switch (e.kind) {
     case "create":
-      return `comisión ${formatAda(e.fee, 2)} · depósito ${formatAda(e.deposit, 2)}`;
+      return translate("comisión {fee} · depósito {deposit}", lang, {
+        fee: formatAda(e.fee, 2),
+        deposit: formatAda(e.deposit, 2),
+      });
     case "claim":
-      return "al trabajador";
+      return translate("al trabajador", lang);
     case "complete":
-      return `al trabajador · depósito ${formatAda(e.deposit, 2)} devuelto`;
+      return translate("al trabajador · depósito {deposit} devuelto", lang, {
+        deposit: formatAda(e.deposit, 2),
+      });
     case "cancel":
-      return `al trabajador · ${formatAda(e.refund, 2)} + depósito ${formatAda(e.deposit, 2)} devueltos`;
+      return translate(
+        "al trabajador · {refund} + depósito {deposit} devueltos",
+        lang,
+        { refund: formatAda(e.refund, 2), deposit: formatAda(e.deposit, 2) },
+      );
   }
 }
 
@@ -5916,6 +6173,7 @@ function HistoryPanel({
   meta: Record<string, StreamMeta>;
   mineDefault: boolean;
 }) {
+  const { t, lang } = useAppLang();
   const [kind, setKind] = useState<HistoryKind | "all">("all");
   // Employer and worker see only their own movements; the admin sees all.
   const mine = mineDefault;
@@ -5946,22 +6204,36 @@ function HistoryPanel({
     .reverse();
 
   const exportCsv = () => {
-    const head = [
-      "fecha",
-      "tipo",
-      "stream",
-      "de",
-      "para",
-      "monto_ada",
-      "comision_ada",
-      "deposito_ada",
-      "devuelto_ada",
-      "tx",
-    ];
+    const head =
+      lang === "en"
+        ? [
+            "date",
+            "type",
+            "stream",
+            "from",
+            "to",
+            "amount_ada",
+            "fee_ada",
+            "deposit_ada",
+            "refund_ada",
+            "tx",
+          ]
+        : [
+            "fecha",
+            "tipo",
+            "stream",
+            "de",
+            "para",
+            "monto_ada",
+            "comision_ada",
+            "deposito_ada",
+            "devuelto_ada",
+            "tx",
+          ];
     const lines = rows.map((e) =>
       [
         new Date(e.time).toISOString(),
-        KIND_LABEL[e.kind],
+        t(KIND_LABEL[e.kind]),
         e.id,
         e.sender,
         e.recipient,
@@ -5984,22 +6256,24 @@ function HistoryPanel({
     <>
       <p className="small muted history-scope">
         {mine
-          ? "Ves solo los movimientos de tu billetera. Ojo: la cadena es pública, así que cualquiera puede consultar estas transacciones en un explorador."
-          : "Vista de admin: todos los movimientos del protocolo."}
+          ? t(
+              "Ves solo los movimientos de tu billetera. Ojo: la cadena es pública, así que cualquiera puede consultar estas transacciones en un explorador.",
+            )
+          : t("Vista de admin: todos los movimientos del protocolo.")}
       </p>
       <div className="panel-head filters">
         <select
           value={kind}
           onChange={(e) => setKind(e.target.value as HistoryKind | "all")}
         >
-          <option value="all">Todo</option>
-          <option value="create">Depósitos</option>
-          <option value="claim">Cobros</option>
-          <option value="complete">Completados</option>
-          <option value="cancel">Cancelados</option>
+          <option value="all">{t("Todo")}</option>
+          <option value="create">{t("Depósitos")}</option>
+          <option value="claim">{t("Cobros")}</option>
+          <option value="complete">{t("Completados")}</option>
+          <option value="cancel">{t("Cancelados")}</option>
         </select>
         <input
-          placeholder="buscar nombre, stream o tx"
+          placeholder={t("buscar nombre, stream o tx")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -6012,38 +6286,37 @@ function HistoryPanel({
         </button>
       </div>
       {error && (
-        <p className="hint-err small">No pude leer el historial: {error}</p>
+        <p className="hint-err small">
+          {t("No pude leer el historial: {error}", { error })}
+        </p>
       )}
       <div className="scroll">
         {rows.length === 0 ? (
           <p className="muted small">
-            Sin movimientos{mine ? " tuyos" : ""} todavía. El historial se arma
-            leyendo la cadena: incluye todo lo que pasó en el contrato, aunque
-            no tuvieras la página abierta.
+            {t(
+              "Sin movimientos{mine} todavía. El historial se arma leyendo la cadena: incluye todo lo que pasó en el contrato, aunque no tuvieras la página abierta.",
+              { mine: mine ? t(" tuyos") : "" },
+            )}
           </p>
         ) : (
           <table className="history">
             <thead>
               <tr>
-                <th>Fecha</th>
-                <th>Tipo</th>
-                <th>De → Para</th>
-                <th className="num">Monto</th>
-                <th>Detalle</th>
-                <th>Tx</th>
+                <th>{t("Fecha")}</th>
+                <th>{t("Tipo")}</th>
+                <th>{t("De → Para")}</th>
+                <th className="num">{t("Monto")}</th>
+                <th>{t("Detalle")}</th>
+                <th>{t("Tx")}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((e) => (
                 <tr key={`${e.tx}-${e.id}`}>
-                  <td className="muted">
-                    {new Date(e.time).toLocaleString("es-AR", {
-                      hour12: false,
-                    })}
-                  </td>
+                  <td className="muted">{dateTime(e.time)}</td>
                   <td>
                     <span className={`pill pill-${e.kind}`}>
-                      {KIND_LABEL[e.kind]}
+                      {t(KIND_LABEL[e.kind])}
                     </span>
                   </td>
                   <td>
@@ -6052,7 +6325,7 @@ function HistoryPanel({
                     <small className="muted"> #{e.id.slice(0, 6)}</small>
                   </td>
                   <td className="num">{formatAda(mainAmount(e), 2)} ADA</td>
-                  <td className="muted">{detail(e)}</td>
+                  <td className="muted">{detail(e, lang)}</td>
                   <td>
                     <code title={e.tx}>{e.tx.slice(0, 8)}…</code>
                   </td>
@@ -6075,7 +6348,16 @@ const LEVEL_LABEL: Record<LogLevel, string> = {
   error: "error",
 };
 
+const LEVEL_LABEL_EN: Record<LogLevel, string> = {
+  event: "chain",
+  action: "action",
+  ok: "done",
+  error: "error",
+};
+
 function LogPanel({ entries }: { entries: LogEntry[] }) {
+  const { t, lang } = useAppLang();
+  const levelLabel = lang === "en" ? LEVEL_LABEL_EN : LEVEL_LABEL;
   const [onlyErrors, setOnlyErrors] = useState(false);
   const rows = onlyErrors
     ? entries.filter((e) => e.level === "error")
@@ -6084,11 +6366,11 @@ function LogPanel({ entries }: { entries: LogEntry[] }) {
     download(
       `caudal-log-${new Date().toISOString().slice(0, 10)}.csv`,
       [
-        "fecha,tipo,detalle,tx",
+        lang === "en" ? "date,type,detail,tx" : "fecha,tipo,detalle,tx",
         ...entries.map((e) =>
           [
             new Date(e.at).toISOString(),
-            LEVEL_LABEL[e.level],
+            levelLabel[e.level],
             e.text,
             e.tx ?? "",
           ]
@@ -6110,35 +6392,36 @@ function LogPanel({ entries }: { entries: LogEntry[] }) {
             checked={onlyErrors}
             onChange={(e) => setOnlyErrors(e.target.checked)}
           />{" "}
-          solo errores
+          {t("solo errores")}
         </label>
         <button
           className="btn-ghost"
           disabled={entries.length === 0}
           onClick={exportLog}
         >
-          Exportar
+          {t("Exportar")}
         </button>
         <button
           className="btn-link"
           disabled={entries.length === 0}
           onClick={clear}
         >
-          Borrar
+          {t("Borrar")}
         </button>
       </div>
       <div className="scroll">
         {rows.length === 0 && (
           <p className="muted small">
-            Nada registrado{onlyErrors ? ": sin errores" : ""}.
+            {t("Nada registrado{only}.", {
+              only: onlyErrors ? t(": sin errores") : "",
+            })}
           </p>
         )}
         <ul className="applog">
           {rows.map((e, i) => (
             <li key={`${e.at}-${i}`} className={`lv-${e.level}`}>
               <small className="muted">
-                {new Date(e.at).toLocaleTimeString("es-AR", { hour12: false })}{" "}
-                · {LEVEL_LABEL[e.level]}
+                {timeOf(e.at)} · {levelLabel[e.level]}
               </small>
               <span>{e.text}</span>
             </li>

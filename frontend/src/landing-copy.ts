@@ -104,7 +104,7 @@ export function landingCopy(lang: Lang, ctx: LandingCtx) {
     s3: "Retira lo disponible y el pago sigue con el resto. Si la empresa cancela, el trabajador cobra lo trabajado y el sobrante vuelve.",
     // security
     secH: "Qué garantiza el contrato",
-    secP: "Son reglas del contrato, no promesas de la interfaz. Tiene 71 pruebas automatizadas contra intentos de alterar pagos y un recorrido completo en un devnet. Todavía no tiene una auditoría formal externa.",
+    secP: "Son reglas del contrato, no promesas de la interfaz. Tiene 125 pruebas automatizadas contra intentos de alterar pagos y un recorrido completo en un devnet. Todavía no tiene una auditoría formal externa.",
     g1t: "Nunca paga de más",
     g1: "Solo se puede retirar lo devengado hasta ese momento, redondeando hacia abajo. El contrato no confía en el reloj de nadie.",
     g2t: "No se cobra dos veces",
@@ -236,7 +236,7 @@ export function landingCopy(lang: Lang, ctx: LandingCtx) {
     s3t: "The worker claims whenever they want",
     s3: "They withdraw what is available and the payment continues with the rest. If the employer cancels, the worker gets what they worked for and the remainder goes back.",
     secH: "What the contract guarantees",
-    secP: "These are contract rules, not promises of the interface. It has 71 automated tests against attempts to tamper with payments, plus an end-to-end run on a devnet. It has not had a formal external audit yet.",
+    secP: "These are contract rules, not promises of the interface. It has 125 automated tests against attempts to tamper with payments, plus an end-to-end run on a devnet. It has not had a formal external audit yet.",
     g1t: "Never overpays",
     g1: "Only what has accrued so far can be withdrawn, rounded down. The contract trusts nobody's clock.",
     g2t: "No double claims",

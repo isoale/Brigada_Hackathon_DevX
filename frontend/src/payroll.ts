@@ -222,6 +222,20 @@ export function templateCsv(lang: Lang = "es"): string {
       ].join("\n");
 }
 
+/**
+ * One CSV cell, safe to open in Excel or Sheets: a value that starts with
+ * `=`, `+`, `-`, `@`, a tab or a carriage return would run as a formula
+ * (CSV injection: an employee could pick a name like `=HYPERLINK(...)`), so it
+ * gets a leading `'`. Quotes the cell when it holds the separator, a quote or
+ * a newline.
+ */
+export function csvSafe(v: string, sep = ";"): string {
+  const neutral = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  return neutral.includes(sep) || /[",;\n\r]/.test(neutral)
+    ? `"${neutral.replace(/"/g, '""')}"`
+    : neutral;
+}
+
 export function toCsv(p: Payroll, lang: Lang = "es"): string {
   const rows = p.employees.map((e) => {
     const rate = String(rateOf(p, e));
@@ -233,7 +247,7 @@ export function toCsv(p: Payroll, lang: Lang = "es"): string {
       // Always the effective rate, so the file stands on its own.
       lang === "en" ? rate : rate.replace(".", ","),
     ]
-      .map((v) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v))
+      .map((v) => csvSafe(v))
       .join(";");
   });
   return [(lang === "en" ? HEADERS_EN : HEADERS).join(";"), ...rows].join("\n");

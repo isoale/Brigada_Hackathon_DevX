@@ -316,7 +316,7 @@ export function PassportVerifier({
               rows={6}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder='{"payload": …, "signature": …}'
+              placeholder="Pegá acá el contenido del archivo del pasaporte"
             />
           </label>
           <button

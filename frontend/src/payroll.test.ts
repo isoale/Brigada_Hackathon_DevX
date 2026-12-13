@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   amountOf,
+  csvSafe,
   emptyPayroll,
   importCsv,
   MAX_IMPORT_ROWS,
@@ -173,4 +174,24 @@ test("overview counts who is being paid and what a period costs", () => {
     o.periodTotal,
     base.employees.reduce((a, e) => a + amountOf(base, e), 0n),
   );
+});
+
+test("csvSafe neutraliza fórmulas (inyección CSV) y comillas", () => {
+  assert.equal(csvSafe('=HYPERLINK("http://x";"y")'), `"'=HYPERLINK(""http://x"";""y"")"`);
+  assert.equal(csvSafe("+54 11"), "'+54 11");
+  assert.equal(csvSafe("-1"), "'-1");
+  assert.equal(csvSafe("@SUM(A1)"), "'@SUM(A1)");
+  assert.equal(csvSafe("Ana Pérez"), "Ana Pérez");
+  assert.equal(csvSafe("a,b", ","), '"a,b"');
+});
+
+test("toCsv no deja ejecutar el nombre de un empleado como fórmula", () => {
+  const p: Payroll = {
+    ...emptyPayroll(),
+    employees: [
+      { id: "e1", name: "=1+1", address: "addr_test1xyz", categoryId: "c1", days: 5 },
+    ],
+  };
+  const csv = toCsv(p);
+  assert.ok(!/^=|;=/m.test(csv));
 });

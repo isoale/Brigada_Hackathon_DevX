@@ -67,7 +67,7 @@ forma de robar fondos. Sus 4 hallazgos están corregidos, con pruebas
 
 ## Pruebas
 
-- 92 pruebas del contrato (`aiken check`): las 71 originales, 8 del red team,
+- 125 pruebas del contrato (`aiken check`): las 71 originales, 8 del red team, 33 de stress (`st_*`, ver abajo),
   8 de propiedades con fuzz (nunca se cobra más de lo devengado, cobrado +
   pagado al cancelar + reembolso = total, lo devengado nunca baja con el
   tiempo) y 5 de doble satisfacción con varios pagos en una transacción.
@@ -75,8 +75,19 @@ forma de robar fondos. Sus 4 hallazgos están corregidos, con pruebas
   cobrar el futuro, continuación con otro datum o con tokens basura, dos pagos
   en una transacción, NFT falso, cancelación retroactiva y todo el
   comportamiento de pausa.
-- 22 pruebas unitarias off-chain y 7 del frontend.
+- 37 pruebas off-chain (incluye ~357.000 casos aleatorios de la matemática,
+  la comisión, los IDs de pago y los datums) y 24 del frontend.
 - Un recorrido completo en un devnet Yaci que levanta y baja `just test`.
+- **Ataques reales en el devnet** (`off-chain/src/attack.integration.test.ts`):
+  15 transacciones hostiles firmadas y enviadas al nodo, todas rechazadas:
+  cobrar de más, cobrar "el futuro", un extraño que cobra o cancela con su
+  propia firma, cancelar pagando de menos, cancelar 2 pagos con un solo
+  desembolso (doble satisfacción), cancelar sin quemar el NFT, crear sin pagar
+  la comisión, crear un pago "prepago" o a nombre de otra empresa, gastar un
+  UTxO falso sin NFT y acuñar un NFT falso. Después, un cobro y una
+  cancelación legítimos funcionan y se crean y cobran 10 pagos seguidos.
+- Fuzz intensivo (13-dic): las 8 propiedades con 20.000 casos cada una y las
+  12 propiedades `st_*` con 5.000 cada una (220.000 casos), sin fallas.
 - Salida real de las pruebas: [test-evidence.md](test-evidence.md).
 - Transacciones reales en Preprod (crear, cobrar, cancelar): [README](../README.md#prueba-real-en-preprod-11-dic-2026).
 
@@ -87,6 +98,12 @@ forma de robar fondos. Sus 4 hallazgos están corregidos, con pruebas
   costo de red no se puede leer, no deja firmar.
 - La portada solo lee la cadena: no firma ni mueve fondos.
 - La nómina y los contactos quedan solo en el navegador.
+- El CSV exportado neutraliza celdas que empiezan con `=`, `+`, `-` o `@`, así
+  un nombre malicioso no se ejecuta como fórmula en Excel o Sheets.
+- Cabeceras de seguridad en Vercel: no se puede embeber en un iframe ajeno
+  (clickjacking), `nosniff`, `Referrer-Policy` y `Permissions-Policy`.
+- Los pagos en tokens nativos muestran el nombre del token, su policy completa
+  y el monto con los decimales que indica quien paga, antes de firmar.
 
 ## Límites conocidos
 
