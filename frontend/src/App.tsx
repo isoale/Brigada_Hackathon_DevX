@@ -5037,6 +5037,8 @@ function StreamCard({
     hour: "2-digit",
     minute: "2-digit",
   });
+  const endingSoon =
+    !done && now >= d.start && now < d.end && d.end - now <= 24 * 3_600_000;
 
   return (
     <article className={`pay ${isRecipient ? "pay-mine" : ""}`}>
@@ -5063,10 +5065,16 @@ function StreamCard({
           <small>Disponible para cobrar</small>
           <strong>{formatAda(available, 2)} ADA</strong>
         </div>
-        <div className="pay-end" title={timeLeft(d.end - now)}>
+        <div
+          className={`pay-end${endingSoon ? " ending-soon" : ""}`}
+          title={timeLeft(d.end - now)}
+        >
           <Icon name="cal" size={22} />
           <div>
-            <small>{endLabel}</small>
+            <small>
+              {endingSoon ? "Termina pronto · " : ""}
+              {endLabel}
+            </small>
             <b>{endTime}</b>
           </div>
         </div>
