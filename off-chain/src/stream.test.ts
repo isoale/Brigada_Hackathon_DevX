@@ -151,7 +151,7 @@ describe.runIf(hasBundledBlueprint())("Stream script", () => {
     expect(contract(undefined).scriptVersion).toBe(2);
   });
 
-  it("recognizes the deployed preprod v1 script", () => {
+  it("deploys v2 while keeping the v1 streams readable", () => {
     const path = fileURLToPath(
       new URL("../../deployments/preprod.json", import.meta.url),
     );
@@ -163,7 +163,14 @@ describe.runIf(hasBundledBlueprint())("Stream script", () => {
       params: caudalParamsFor(deployment, 0),
     });
     expect(contract.policyId).toBe(deployment.derived?.streamPolicyId);
-    expect(contract.scriptVersion).toBe(1);
-    expect(contract.supportsPause).toBe(false);
+    expect(contract.scriptVersion).toBe(2);
+    expect(contract.supportsPause).toBe(true);
+    // The example payment opened before the v2 redeploy still shows up.
+    expect(contract.legacyPolicyId).toBe(
+      "3f49ebbe18c839f29a03b1d3911e49bf5b75c25e70a3921bd433eaaa",
+    );
+    expect(contract.legacyScriptAddress).toBe(
+      "addr_test1wql5n6a7rryrnu56qwca8yg7fxl4kawztec28ysm6se742sx2ghx7",
+    );
   });
 });

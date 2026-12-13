@@ -64,6 +64,8 @@ export type Stream = {
   id: string;
   utxo: UTxO;
   datum: StreamDatum;
+  /** Which stream script holds it (1 = legacy, 2 = pause-capable). */
+  scriptVersion?: 1 | 2;
 };
 
 /** Fixed per-deployment parameters of the `stream` validator. */
@@ -282,6 +284,10 @@ export class CaudalContract {
   readonly scriptVersion: 1 | 2;
   /** Per-stream Pause/Resume exists only in v2. */
   readonly supportsPause: boolean;
+  /** When v2 is selected, the v1 script/address kept for legacy streams. */
+  readonly legacyScriptCode?: string;
+  readonly legacyPolicyId?: string;
+  readonly legacyScriptAddress?: string;
 
   private readonly provider: ChainProviderLike;
   private readonly wallet: TxWallet;
@@ -309,6 +315,14 @@ export class CaudalContract {
       code: this.scriptCode,
       version: LANGUAGE_VERSION,
     });
+    if (this.scriptVersion === 2) {
+      this.legacyScriptCode = v1Script;
+      this.legacyPolicyId = v1Hash;
+      this.legacyScriptAddress = this.builder.scriptAddress({
+        code: v1Script,
+        version: LANGUAGE_VERSION,
+      });
+    }
     this.networkId = this.scriptAddress.startsWith("addr_test") ? 0 : 1;
   }
 
@@ -329,25 +343,66 @@ export class CaudalContract {
 
   /** Every live stream at the script address (UTxOs holding a stream NFT). */
   async listStreams(): Promise<Stream[]> {
-    const utxos = await this.provider.fetchAddressUTxOs(this.scriptAddress);
-    const streams: Stream[] = [];
-    for (const utxo of utxos) {
-      const nft = utxo.output.amount.find(
-        (a) => a.unit.startsWith(this.policyId) && a.quantity === "1",
-      );
-      if (!nft || !utxo.output.plutusData) continue;
-      try {
-        streams.push({
-          id: nft.unit.slice(this.policyId.length),
-          utxo,
-          datum: decodeStreamDatum(utxo.output.plutusData, this.networkId),
-        });
-      } catch {
-        // Not decodable: cannot be a genuine stream (the NFT is only minted
-        // next to a valid datum). Skip it.
+    const read = async (
+      address: string,
+      policyId: string,
+      version: 1 | 2,
+    ): Promise<Stream[]> => {
+      const utxos = await this.provider.fetchAddressUTxOs(address);
+      const found: Stream[] = [];
+      for (const utxo of utxos) {
+        const nft = utxo.output.amount.find(
+          (a) => a.unit.startsWith(policyId) && a.quantity === "1",
+        );
+        if (!nft || !utxo.output.plutusData) continue;
+        try {
+          found.push({
+            id: nft.unit.slice(policyId.length),
+            utxo,
+            datum: decodeStreamDatum(utxo.output.plutusData, this.networkId),
+            scriptVersion: version,
+          });
+        } catch {
+          // Not decodable: cannot be a genuine stream (the NFT is only minted
+          // next to a valid datum). Skip it.
+        }
       }
+      return found;
+    };
+
+    const streams = await read(
+      this.scriptAddress,
+      this.policyId,
+      this.scriptVersion,
+    );
+    if (this.legacyScriptAddress && this.legacyPolicyId) {
+      streams.push(
+        ...(await read(
+          this.legacyScriptAddress,
+          this.legacyPolicyId,
+          1,
+        )),
+      );
     }
     return streams.sort((a, b) => a.datum.start - b.datum.start);
+  }
+
+  /** The script and policy that own a given stream (v1 legacy or v2). */
+  private streamScript(stream: Stream): {
+    script: { code: string; version: typeof LANGUAGE_VERSION };
+    policyId: string;
+  } {
+    if (
+      stream.scriptVersion === 1 &&
+      this.legacyScriptCode &&
+      this.legacyPolicyId
+    ) {
+      return {
+        script: { code: this.legacyScriptCode, version: LANGUAGE_VERSION },
+        policyId: this.legacyPolicyId,
+      };
+    }
+    return { script: this.script, policyId: this.policyId };
   }
 
   /** One stream by id (its NFT asset name), or undefined. */
@@ -458,6 +513,7 @@ export class CaudalContract {
    */
   async claim(stream: Stream, now?: number): Promise<{ built: BuiltTx; amount: bigint }> {
     const { datum, utxo } = stream;
+    const { script } = this.streamScript(stream);
     // `now` is the latest block's time: slot-aligned, so the validator's lower
     // bound is exactly `now` and the datum we write matches what it computes.
     const at = now ?? (await chainTime(this.provider));
@@ -482,12 +538,12 @@ export class CaudalContract {
       const parts: PartEntry[] = [
         spend.plutus({
           utxo,
-          script: this.script,
+          script,
           redeemer: { data: mConStr0([]) }, // Claim
           label: "stream",
         }),
         mint.plutus({
-          script: this.script,
+          script,
           redeemer: { data: mConStr1([]) }, // Close
           assets: { [stream.id]: -1n },
         }),
@@ -511,7 +567,7 @@ export class CaudalContract {
     const parts = [
       spend.plutus({
         utxo,
-        script: this.script,
+        script,
         redeemer: { data: mConStr0([]) }, // Claim
         label: "stream",
       }),
@@ -540,6 +596,7 @@ export class CaudalContract {
    */
   async cancel(stream: Stream, now?: number): Promise<{ built: BuiltTx; toRecipient: bigint }> {
     const { datum, utxo } = stream;
+    const { script } = this.streamScript(stream);
     const at = now ?? (await chainTime(this.provider));
     const until = at + TX_TTL_MS;
     // The validator reads `now` from the upper bound, which Mesh places at or
@@ -558,12 +615,12 @@ export class CaudalContract {
     const parts: PartEntry[] = [
       spend.plutus({
         utxo,
-        script: this.script,
+        script,
         redeemer: { data: mConStr1([]) }, // Cancel
         label: "stream",
       }),
       mint.plutus({
-        script: this.script,
+        script,
         redeemer: { data: mConStr1([]) }, // Close
         assets: { [stream.id]: -1n },
       }),
@@ -593,9 +650,9 @@ export class CaudalContract {
    * `until`. The value and the rest of the datum stay exactly the same.
    */
   async pause(stream: Stream, now?: number): Promise<BuiltTx> {
-    if (!this.supportsPause) {
+    if (!this.supportsPause || stream.scriptVersion === 1) {
       throw new Error(
-        "This deployment uses the v1 stream script: redeploy to enable Pause.",
+        "This stream uses the v1 script: only v2 streams can be paused.",
       );
     }
     const { datum, utxo } = stream;
@@ -631,9 +688,9 @@ export class CaudalContract {
    * interval is `at - paused_since`.
    */
   async resume(stream: Stream, now?: number): Promise<BuiltTx> {
-    if (!this.supportsPause) {
+    if (!this.supportsPause || stream.scriptVersion === 1) {
       throw new Error(
-        "This deployment uses the v1 stream script: redeploy to enable Resume.",
+        "This stream uses the v1 script: only v2 streams can be resumed.",
       );
     }
     const { datum, utxo } = stream;
