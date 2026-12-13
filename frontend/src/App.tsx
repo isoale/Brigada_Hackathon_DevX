@@ -21,6 +21,7 @@ import {
 } from "../../off-chain/src/index.ts";
 import { PassportCard, PassportVerifier } from "./Passport";
 import { CaudalLogo } from "./components/CaudalLogo";
+import { DistributionBar } from "./components/DistributionBar";
 import { FiatLine } from "./components/Fiat";
 import { ThemeToggle } from "./components/ThemeToggle";
 import {
@@ -3292,6 +3293,28 @@ function Dashboard({
                   </>
                 )}
               </section>
+
+              {view === "employer" && (
+                <DistributionBar
+                  segments={[
+                    {
+                      label: "Bloqueado",
+                      value: m.payLocked,
+                      color: "var(--accent)",
+                    },
+                    {
+                      label: "Disponible",
+                      value: m.payAvailable,
+                      color: "var(--money)",
+                    },
+                    {
+                      label: "Pagado",
+                      value: acct.paidToWorkers,
+                      color: "var(--faint)",
+                    },
+                  ]}
+                />
+              )}
 
               {view === "employer" && (
                 <section className="card payroll-hint">
