@@ -5731,6 +5731,15 @@ function StreamCard({
   const resume = () =>
     run(t("Reanudando"), async (step) => {
       if (!session) return;
+      // La pausa se fija en el límite superior de su tx (hasta ~2 min
+      // después de firmarla): antes de eso el contrato no deja reanudar.
+      if (Date.now() < d.pausedSince) {
+        throw new Error(
+          t("La pausa recién queda firme a las {time}: podés reanudar desde ese momento.", {
+            time: new Date(d.pausedSince).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }),
+          }),
+        );
+      }
       step(t("armando la transacción"));
       const built = await session.caudal.resume(stream);
       step(t("revisá la operación"));

@@ -66,5 +66,5 @@ El contrato acepta un activo por pago: ADA o un token nativo.
 
 **¿Está auditado?**
 Tiene dos revisiones de seguridad internas (sin hallazgos de robo de fondos; 10
-hallazgos menores, todos corregidos) y 125 pruebas del contrato, con fuzzing, más 15 ataques reales contra un devnet (todos rechazados). No tiene todavía una
+hallazgos menores, todos corregidos) y 138 pruebas del contrato, con fuzzing, más 15 ataques reales contra un devnet (todos rechazados). No tiene todavía una
 auditoría formal externa.

@@ -67,7 +67,7 @@ forma de robar fondos. Sus 4 hallazgos están corregidos, con pruebas
 
 ## Pruebas
 
-- 125 pruebas del contrato (`aiken check`): las 71 originales, 8 del red team, 33 de stress (`st_*`, ver abajo),
+- 138 pruebas del contrato (`aiken check`): las 71 originales, 8 del red team, 33 de stress (`st_*`, ver abajo), 13 de pausa/reanudación (v2),
   8 de propiedades con fuzz (nunca se cobra más de lo devengado, cobrado +
   pagado al cancelar + reembolso = total, lo devengado nunca baja con el
   tiempo) y 5 de doble satisfacción con varios pagos en una transacción.
@@ -75,7 +75,7 @@ forma de robar fondos. Sus 4 hallazgos están corregidos, con pruebas
   cobrar el futuro, continuación con otro datum o con tokens basura, dos pagos
   en una transacción, NFT falso, cancelación retroactiva y todo el
   comportamiento de pausa.
-- 37 pruebas off-chain (incluye ~357.000 casos aleatorios de la matemática,
+- 41 pruebas off-chain (incluye ~357.000 casos aleatorios de la matemática,
   la comisión, los IDs de pago y los datums) y 24 del frontend.
 - Un recorrido completo en un devnet Yaci que levanta y baja `just test`.
 - **Ataques reales en el devnet** (`off-chain/src/attack.integration.test.ts`):

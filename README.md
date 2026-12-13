@@ -134,7 +134,7 @@ frases semilla en ninguna web:
    revisá → firmá. El trabajador recibe lo ganado hasta ese momento y el resto
    más el depósito vuelve a la empresa.
 6. **Verificar.** Cada paso tiene su transacción en
-   [Cardanoscan Preprod](https://preprod.cardanoscan.io/address/addr_test1wql5n6a7rryrnu56qwca8yg7fxl4kawztec28ysm6se742sx2ghx7).
+   [Cardanoscan Preprod](https://preprod.cardanoscan.io/address/addr_test1wzuwxskt6xver2f5em2xk8ccrpq48a90e20u7j54p4dw0rq67kj8d).
 
 Sin wallet: https://brigada-hackathon-dev-x.vercel.app/?demo hace el mismo
 recorrido con billeteras demo, simulado en el navegador (sin blockchain).
@@ -168,7 +168,7 @@ npx tsx src/cli.ts stream cancel <id>                           # empresa
 
 ```bash
 just build   # Aiken → blueprint, librería off-chain, bundle del frontend
-just test    # 125 tests Aiken + 37 tests TS + e2e y 15 ataques reales en un devnet efímero
+just test    # 138 tests Aiken + 41 tests TS + e2e y 15 ataques reales en un devnet efímero
 cd frontend && npm test && npm run build && npm run e2e   # 24 unit + 3 de navegador (Playwright)
 ```
 
@@ -180,8 +180,8 @@ comisión, tope `max_fee_bps`, valores mal formados). En total:
 
 | Suite | Cantidad | Dónde |
 | --- | --- | --- |
-| Validador Caudal (Aiken): 19 `audit_*` y 8 `redteam_*` de las revisiones de seguridad, 8 `prop_*` de propiedades con fuzz, 5 `doublesat_*`, 33 `st_*` de stress/adversariales (streams aleatorios, datums manipulados, Settings falsos) | 125 | `on-chain/validators/caudal.ak` |
-| Off-chain (armado de transacciones, historial, Settings, pasaporte de ingresos, propiedades con ~357.000 casos aleatorios) | 37 unit + 1 e2e + 1 de ataques en devnet (15 tx hostiles + carga) | `off-chain/src/*.test.ts` |
+| Validador Caudal (Aiken): 19 `audit_*` y 8 `redteam_*` de las revisiones de seguridad, 8 `prop_*` de propiedades con fuzz, 5 `doublesat_*`, 33 `st_*` de stress/adversariales (streams aleatorios, datums manipulados, Settings falsos), 13 de pausa/reanudación por pago (v2) | 138 | `on-chain/validators/caudal.ak` |
+| Off-chain (armado de transacciones, historial, Settings, pasaporte de ingresos, propiedades con ~357.000 casos aleatorios) | 41 unit + 1 e2e + 1 de ataques en devnet (15 tx hostiles + carga) | `off-chain/src/*.test.ts` |
 | Frontend (nómina, asistencia, invitaciones, pegado desde Excel, montos de tokens nativos, CSV seguro) | 24 | `frontend/src/*.test.ts` |
 | Navegador, en la demo simulada (Playwright): pegar el equipo, firmar y verificar un pasaporte, detectar uno adulterado | 3 | `frontend/e2e/*.spec.ts` |
 
@@ -321,8 +321,9 @@ web (portada y app leen la dirección y la comisión de la cadena):
 | Preprod | Valor |
 | --- | --- |
 | Red | Cardano **Preprod** (testnet, `networkId` 0) |
-| Stream script / policy id | `3f49ebbe18c839f29a03b1d3911e49bf5b75c25e70a3921bd433eaaa` |
-| Stream address | [`addr_test1wql5n6a7rryrnu56qwca8yg7fxl4kawztec28ysm6se742sx2ghx7`](https://preprod.cardanoscan.io/address/addr_test1wql5n6a7rryrnu56qwca8yg7fxl4kawztec28ysm6se742sx2ghx7) |
+| Stream script / policy id (v2, con pausa por pago) | `b8e342cbd19991a934ced46b1f18184153f4afca9fcf4a950d5ae78c` |
+| Stream address (v2) | [`addr_test1wzuwxskt6xver2f5em2xk8ccrpq48a90e20u7j54p4dw0rq67kj8d`](https://preprod.cardanoscan.io/address/addr_test1wzuwxskt6xver2f5em2xk8ccrpq48a90e20u7j54p4dw0rq67kj8d) |
+| Contrato anterior (v1, solo para pagos viejos: cobrar/cancelar) | policy `3f49ebbe18c839f29a03b1d3911e49bf5b75c25e70a3921bd433eaaa` · [`addr_test1wql5n6a7rryrnu56qwca8yg7fxl4kawztec28ysm6se742sx2ghx7`](https://preprod.cardanoscan.io/address/addr_test1wql5n6a7rryrnu56qwca8yg7fxl4kawztec28ysm6se742sx2ghx7) · blueprint `blueprint/plutus.v1.json` |
 | Settings policy id | `aa191e8da85e479a80cc132f78ded52a6c593689e7354bfe755aa5e7` |
 | Settings address | `addr_test1wz4pj85d4p0y0x5qesfj77x7654xckfk38nn2jl7w4d2tece3pezk` |
 | Comisión | 0,30 % (30 bps) al crear, **mínimo 1 ADA**; tope fijo en el contrato: 1 % (`max_fee_bps` = 100) |
