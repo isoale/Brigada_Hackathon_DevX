@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { CaudalLogo } from "./components/CaudalLogo";
+import { LangSwitch } from "./components/LangSwitch";
 import { ThemeToggle } from "./components/ThemeToggle";
 
 import {
@@ -29,6 +30,8 @@ import {
   SIM,
   type Wallet,
 } from "./caudal";
+import { localizePath } from "./i18n";
+import { useAppLang } from "./i18n-react";
 import { downloadReceiptPdf } from "./lib/receipt";
 
 // Income passport (idea from Marcos Zinga's caudal-app): the worker signs,
@@ -43,24 +46,40 @@ const PASSPORT_NET: PassportNetwork =
 const NETWORK_ID = 0;
 
 const ada = (lovelace: string) => `${formatAda(BigInt(lovelace), 2)} ADA`;
-const day = (ms: number | null) =>
-  ms === null ? "—" : new Date(ms).toLocaleDateString("es-AR");
+
+function useDay() {
+  const { lang } = useAppLang();
+  return (ms: number | null) =>
+    ms === null
+      ? "—"
+      : new Date(ms).toLocaleDateString(lang === "en" ? "en-US" : "es-AR");
+}
 
 function MetricsTable({ m }: { m: PassportMetrics }) {
+  const { t } = useAppLang();
+  const day = useDay();
   const rows: [string, string][] = [
-    ["Ganado en el período", ada(m.earned)],
-    ["Ya cobrado", ada(m.settled)],
-    ["Disponible para cobrar", ada(m.claimable)],
-    ["Comprometido por las empresas", ada(m.contracted)],
-    ["Promedio mensual", ada(m.averageMonthly)],
+    [t("Ganado en el período"), ada(m.earned)],
+    [t("Ya cobrado"), ada(m.settled)],
+    [t("Disponible para cobrar"), ada(m.claimable)],
+    [t("Comprometido por las empresas"), ada(m.contracted)],
+    [t("Promedio mensual"), ada(m.averageMonthly)],
     [
-      "Pagos",
-      `${m.streams} (${m.activeStreams} activos, ${m.closedStreams} cerrados)`,
+      t("Pagos"),
+      t("{n} ({active} activos, {closed} cerrados)", {
+        n: m.streams,
+        active: m.activeStreams,
+        closed: m.closedStreams,
+      }),
     ],
-    ["Empresas que le pagaron", String(m.employers)],
+    [t("Empresas que le pagaron"), String(m.employers)],
     [
-      "Período",
-      `${day(m.firstPayment)} → ${day(m.lastPayment)} (${m.daysCovered} días)`,
+      t("Período"),
+      t("{from} → {to} ({days} días)", {
+        from: day(m.firstPayment),
+        to: day(m.lastPayment),
+        days: m.daysCovered,
+      }),
     ],
   ];
   return (
@@ -89,6 +108,7 @@ export function PassportCard({
   scriptAddress: string;
   policyId: string;
 }) {
+  const { t, lang } = useAppLang();
   const [privateMode, setPrivateMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -138,7 +158,7 @@ export function PassportCard({
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       setDone(name);
     } catch (e) {
-      setErr(friendlyError(e));
+      setErr(friendlyError(e, lang));
     } finally {
       setBusy(false);
     }
@@ -146,15 +166,15 @@ export function PassportCard({
 
   return (
     <section className="card passport" aria-labelledby="passport-title">
-      <h2 id="passport-title">Pasaporte de ingresos</h2>
+      <h2 id="passport-title">{t("Pasaporte de ingresos")}</h2>
       <p className="muted small">
-        Una constancia de lo que ganaste con Caudal, firmada con tu wallet. Sirve
-        para mostrar ingresos (por ejemplo, para alquilar) sin recibos en papel:
-        cualquiera puede comprobarla contra la cadena en{" "}
-        <a className="btn-link" href="/pasaporte">
-          Verificar un pasaporte
+        {t(
+          "Una constancia de lo que ganaste con Caudal, firmada con tu wallet. Sirve para mostrar ingresos (por ejemplo, para alquilar) sin recibos en papel: cualquiera puede comprobarla contra la cadena en ",
+        )}
+        <a className="btn-link" href={localizePath("/pasaporte", lang)}>
+          {t("Verificar un pasaporte")}
         </a>
-        . Firmar no mueve fondos ni publica nada.
+        {t(". Firmar no mueve fondos ni publica nada.")}
       </p>
       <MetricsTable m={preview.metrics} />
       <label className="passport-private">
@@ -163,8 +183,9 @@ export function PassportCard({
           checked={privateMode}
           onChange={(e) => setPrivateMode(e.target.checked)}
         />{" "}
-        Modo privado: solo totales, sin el detalle de cada pago ni las
-        direcciones de las empresas
+        {t(
+          "Modo privado: solo totales, sin el detalle de cada pago ni las direcciones de las empresas",
+        )}
       </label>
       <div className="passport-actions">
         <button
@@ -172,7 +193,7 @@ export function PassportCard({
           disabled={busy || preview.metrics.streams === 0}
           onClick={() => void sign()}
         >
-          {busy ? "Esperando la firma…" : "Firmar y descargar"}
+          {busy ? t("Esperando la firma…") : t("Firmar y descargar")}
         </button>
         <button
           className="btn-outline"
@@ -184,24 +205,26 @@ export function PassportCard({
               address,
               preview.snapshotAt,
             )
-              .then(() => setDone("el recibo PDF"))
+              .then(() => setDone(t("el recibo PDF")))
               .catch((e: unknown) =>
-                setErr(e instanceof Error ? e.message : friendlyError(e)),
+                setErr(e instanceof Error ? e.message : friendlyError(e, lang)),
               )
               .finally(() => setPdfBusy(false));
           }}
         >
-          {pdfBusy ? "Generando…" : "Descargar recibo PDF"}
+          {pdfBusy ? t("Generando…") : t("Descargar recibo PDF")}
         </button>
         {preview.metrics.streams === 0 && (
           <span className="small muted">
-            Todavía no recibiste pagos con Caudal.
+            {t("Todavía no recibiste pagos con Caudal.")}
           </span>
         )}
       </div>
       {done && (
         <p className="small" role="status">
-          Listo: descargaste {done}. Compartilo con quien te lo pida.
+          {t("Listo: descargaste {file}. Compartilo con quien te lo pida.", {
+            file: done,
+          })}
         </p>
       )}
       {err && (
@@ -221,6 +244,7 @@ export function PassportVerifier({
   provider: Provider | null;
   deployment: CaudalDeployment | null;
 }) {
+  const { t, lang } = useAppLang();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -236,7 +260,7 @@ export function PassportVerifier({
     try {
       const env = parsePassport(raw);
       if (!provider || !deployment)
-        throw new Error("No hay conexión con la red.");
+        throw new Error(t("No hay conexión con la red."));
       const network = await resolveNetwork(provider);
       // Read-only: nothing is ever signed from this page.
       const contract = new CaudalContract({
@@ -258,7 +282,7 @@ export function PassportVerifier({
       });
       setResult({ env, check });
     } catch (e) {
-      setErr(e instanceof Error ? e.message : friendlyError(e));
+      setErr(e instanceof Error ? e.message : friendlyError(e, lang));
     } finally {
       setBusy(false);
     }
@@ -273,50 +297,56 @@ export function PassportVerifier({
     <div className="enter-wrap">
       <main className="enter enter-public passport-page">
         <header className="ep-top">
-          <a className="logo" href="/" title="Qué es Caudal">
+          <a
+            className="logo"
+            href={localizePath("/", lang)}
+            title={t("Qué es Caudal")}
+          >
             <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span className={`netpill net-${SIM ? "demo" : NETWORK}`}>
             <i />{" "}
             {SIM ? (
-              "DEMO · simulación local"
+              t("DEMO · simulación local")
             ) : (
               <>
-                Red de prueba · <b>{NET_LABEL}</b>
+                {t("Red de prueba · ")}
+                <b>{NET_LABEL}</b>
               </>
             )}
           </span>
-          <ThemeToggle label="Cambiar entre modo claro y oscuro" />
+          <LangSwitch />
+          <ThemeToggle label={t("Cambiar entre modo claro y oscuro")} />
         </header>
         <section className="panel join-card">
-          <span className="ep-kicker">Verificar</span>
-          <h1>Pasaporte de ingresos</h1>
+          <span className="ep-kicker">{t("Verificar")}</span>
+          <h1>{t("Pasaporte de ingresos")}</h1>
           <p className="lead">
-            Subí o pegá el archivo que te pasó el trabajador. Comprobamos su
-            firma, que sea de este contrato y recalculamos cada cifra desde la
-            cadena. El archivo no sale de tu navegador.
+            {t(
+              "Subí o pegá el archivo que te pasó el trabajador. Comprobamos su firma, que sea de este contrato y recalculamos cada cifra desde la cadena. El archivo no sale de tu navegador.",
+            )}
           </p>
           <label>
-            Archivo del pasaporte (.json)
+            {t("Archivo del pasaporte (.json)")}
             <input
               type="file"
               accept="application/json,.json"
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
-                const t = await f.text();
-                setText(t);
-                void verify(t);
+                const raw = await f.text();
+                setText(raw);
+                void verify(raw);
               }}
             />
           </label>
           <label>
-            O pegá su contenido
+            {t("O pegá su contenido")}
             <textarea
               rows={6}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Pegá acá el contenido del archivo del pasaporte"
+              placeholder={t("Pegá acá el contenido del archivo del pasaporte")}
             />
           </label>
           <button
@@ -324,7 +354,7 @@ export function PassportVerifier({
             disabled={busy || !text.trim()}
             onClick={() => void verify(text)}
           >
-            {busy ? "Leyendo la cadena…" : "Verificar"}
+            {busy ? t("Leyendo la cadena…") : t("Verificar")}
           </button>
           {err && (
             <p className="passport-err" role="alert">
@@ -338,39 +368,46 @@ export function PassportVerifier({
             >
               <h2>
                 {ok
-                  ? "Pasaporte válido"
-                  : "No se puede confiar en este pasaporte"}
+                  ? t("Pasaporte válido")
+                  : t("No se puede confiar en este pasaporte")}
               </h2>
               <ul>
                 <li>
-                  {mark(c.signature)} Firmado por la wallet del trabajador{" "}
+                  {mark(c.signature)}{" "}
+                  {t("Firmado por la wallet del trabajador")}{" "}
                   <code>{result.env.payload.worker.address.slice(0, 24)}…</code>
                 </li>
                 <li>
-                  {mark(bound)} Es de este contrato y esta red ({NET_LABEL})
+                  {mark(bound)}{" "}
+                  {t("Es de este contrato y esta red ({net})", {
+                    net: NET_LABEL,
+                  })}
                 </li>
                 <li>
                   {mark(c.chain === "match")}{" "}
                   {c.chain === "match"
-                    ? "Las cifras coinciden con la cadena"
-                    : `No coinciden con la cadena: ${c.mismatches.join(", ")}`}
+                    ? t("Las cifras coinciden con la cadena")
+                    : t("No coinciden con la cadena: {list}", {
+                        list: c.mismatches.join(", "),
+                      })}
                 </li>
               </ul>
               <p className="small muted">
-                Foto al{" "}
-                {new Date(result.env.payload.snapshotAt).toLocaleString(
-                  "es-AR",
-                )}
+                {t("Foto al {when}", {
+                  when: new Date(
+                    result.env.payload.snapshotAt,
+                  ).toLocaleString(lang === "en" ? "en-US" : "es-AR"),
+                })}
                 {result.env.payload.streams === undefined &&
-                  " · modo privado (solo totales)"}
-                . Cifras recalculadas desde la cadena:
+                  t(" · modo privado (solo totales)")}
+                {t(". Cifras recalculadas desde la cadena:")}
               </p>
               <MetricsTable m={c.recomputed} />
             </div>
           )}
           <p className="small">
-            <a className="btn-link" href="/">
-              ← Volver a Caudal
+            <a className="btn-link" href={localizePath("/", lang)}>
+              {t("← Volver a Caudal")}
             </a>
           </p>
         </section>
