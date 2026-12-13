@@ -1,4 +1,5 @@
 /** Pure display helpers shared by the static landing and the live island. */
+import { decimalSeparator, formatLocale } from "./locale.ts";
 
 export function formatAda(lovelace: bigint, decimals = 6): string {
   const negative = lovelace < 0n;
@@ -8,7 +9,7 @@ export function formatAda(lovelace: bigint, decimals = 6): string {
     .toString()
     .padStart(6, "0")
     .slice(0, decimals);
-  return `${negative ? "-" : ""}${whole.toLocaleString("es-AR")}${decimals > 0 ? `,${frac}` : ""}`;
+  return `${negative ? "-" : ""}${whole.toLocaleString(formatLocale())}${decimals > 0 ? `${decimalSeparator()}${frac}` : ""}`;
 }
 
 export function shortAddr(address: string): string {

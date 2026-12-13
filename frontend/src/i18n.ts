@@ -498,10 +498,10 @@ export const EN: Record<string, string> = {
     "No username or password: your wallet is your account. Before every signature we show you what the operation does.",
   "✓ detectada": "✓ detected",
   "no detectada": "not detected",
-  "Instalá la ": "Install the ",
+  "Instalá la ": "Install the browser ",
   "extensión": "extension",
   " del navegador (Chrome, Brave o Edge) y recargá. La web de Eternl abierta en una pestaña no se conecta con otras apps.":
-    " browser (Chrome, Brave or Edge) and reload. The Eternl website open in a tab does not connect with other apps.",
+    " (Chrome, Brave or Edge) and reload. The Eternl website open in a tab does not connect with other apps.",
   "Tus claves nunca salen de la wallet": "Your keys never leave the wallet",
   "Red de prueba: el ADA no tiene valor y todo es público":
     "Test network: the ADA has no value and everything is public",
@@ -831,6 +831,158 @@ export const EN: Record<string, string> = {
     "I can't find the protocol on this network. Did the devnet restart? Run settings-init again.",
   "No hay conexión con la red. ¿Está corriendo `just devnet`?":
     "No connection to the network. Is `just devnet` running?",
+
+  // --------------------------------------------------------- activity notes
+  "sí": "yes",
+  "no": "no",
+  "Depósito: {sender} abrió un stream de {amount} ADA para {recipient}":
+    "Deposit: {sender} opened a stream of {amount} ADA to {recipient}",
+  "Retiro: {recipient} cobró {amount} ADA": "Withdrawal: {recipient} collected {amount} ADA",
+  "Stream completado: {recipient} recibió los {amount} ADA y el depósito volvió a {sender}":
+    "Stream completed: {recipient} received the {amount} ADA and the deposit returned to {sender}",
+  "Stream cancelado: {sender} cerró el pago a {recipient}; lo ganado fue al trabajador":
+    "Stream cancelled: {sender} closed the payment to {recipient}; what was earned went to the worker",
+  "Protocolo en pausa: no se abren streams nuevos (cobrar y cancelar siguen funcionando)":
+    "Protocol paused: no new streams can be opened (collecting and cancelling keep working)",
+  "Protocolo reanudado": "Protocol resumed",
+  "Comisión cambiada: {from} → {to} bps": "Fee changed: {from} → {to} bps",
+  "Cambio anunciado: pausa={paused}, fee={fee} bps, aplicable desde {when}":
+    "Change announced: pause={paused}, fee={fee} bps, applicable from {when}",
+
+  // -------------------------------------------------------- dashboard extras
+  "Nómina: 1 empleado": "Payroll: 1 employee",
+  "Nómina: {n} empleados": "Payroll: {n} employees",
+  "{amount} ADA de sueldos por {period}. Pagás a todo el equipo desde una sola pantalla.":
+    "{amount} ADA in salaries per {period}. You pay the whole team from a single screen.",
+  "Pagar la nómina →": "Pay the payroll →",
+  "Armar la nómina →": "Build the payroll →",
+  "Tu empresa": "Your company",
+  "Borré la nómina de este navegador.": "I deleted the payroll from this browser.",
+
+  // --------------------------------------------------------------- pause/resume
+  "Pausar": "Pause",
+  "Reanudar": "Resume",
+  "Pausado": "Paused",
+  "Al reanudar": "When resumed",
+  "Revisá la pausa": "Review the pause",
+  "Firmar y pausar": "Sign and pause",
+  "Revisá la reanudación": "Review the resume",
+  "Firmar y reanudar": "Sign and resume",
+  "el reloj sigue desde donde quedó; el pago termina más tarde":
+    "the clock continues from where it stopped; the payment ends later",
+  "El trabajador conserva todo lo devengado y puede cobrarlo mientras está en pausa. Solo se frena el tiempo que falta fluir.":
+    "The worker keeps everything accrued and can collect it while paused. Only the time left to flow is stopped.",
+  "Pausaste el pago a {name}: el reloj quedó congelado":
+    "You paused the payment to {name}: the clock is frozen",
+  "el pago vuelve a fluir y termina más tarde por el tiempo pausado":
+    "the payment flows again and ends later by the paused time",
+  "El trabajador no pierde nada: el tiempo pausado se suma al final del pago.":
+    "The worker loses nothing: the paused time is added at the end of the payment.",
+  "Reanudaste el pago a {name}: volvió a fluir":
+    "You resumed the payment to {name}: it flows again",
+  "Congela el reloj. El trabajador conserva lo devengado y puede cobrarlo.":
+    "Freezes the clock. The worker keeps what accrued and can collect it.",
+  "Vuelve a fluir desde donde quedó; el final se corre por el tiempo pausado.":
+    "Flows again from where it stopped; the end shifts by the paused time.",
+  "Cobrar {amount}": "Collect {amount}",
+  "Instalar {wallet}": "Install {wallet}",
+
+  // ------------------------------------------------------------ native assets
+  "Decimales del token": "Token decimals",
+  "Nombre del token (texto o hex, opcional)": "Token name (text or hex, optional)",
+  "{amount} (el costo de red se paga en ADA)":
+    "{amount} (the network cost is paid in ADA)",
+  "Token": "Token",
+  " · nombre hex {hex}": " · hex name {hex}",
+  " · sin nombre": " · unnamed",
+  "El Policy ID tiene que tener 56 caracteres hex.":
+    "The policy ID must be 56 hex characters.",
+  "El nombre del token tiene que estar en hex (hasta 64 caracteres).":
+    "The token name must be hex (up to 64 characters).",
+  "Cómo se calcula la comisión ({fee} por pago, mínimo 1 ADA):":
+    "How the fee is calculated ({fee} per payment, 1 ADA minimum):",
+  "Pago de {amount} ADA → comisión {fee} ADA ({share} %{min})":
+    "Payment of {amount} ADA → fee {fee} ADA ({share} %{min})",
+  ", rige el mínimo": ", the minimum applies",
+
+  // --------------------------------------------------------------- passport
+  "Pasaporte de ingresos": "Income passport",
+  "Ganado en el período": "Earned in the period",
+  "Comprometido por las empresas": "Committed by employers",
+  "Promedio mensual": "Monthly average",
+  "{n} ({active} activos, {closed} cerrados)":
+    "{n} ({active} active, {closed} closed)",
+  "Empresas que le pagaron": "Employers that paid them",
+  "{from} → {to} ({days} días)": "{from} → {to} ({days} days)",
+  "Una constancia de lo que ganaste con Caudal, firmada con tu wallet. Sirve para mostrar ingresos (por ejemplo, para alquilar) sin recibos en papel: cualquiera puede comprobarla contra la cadena en ":
+    "A record of what you earned with Caudal, signed with your wallet. Use it to show income (for rent, for example) without paper receipts: anyone can check it against the chain at ",
+  "Verificar un pasaporte": "Verify a passport",
+  ". Firmar no mueve fondos ni publica nada.":
+    ". Signing moves no funds and publishes nothing.",
+  "Modo privado: solo totales, sin el detalle de cada pago ni las direcciones de las empresas":
+    "Private mode: totals only, without each payment's detail or the employers' addresses",
+  "Esperando la firma…": "Waiting for the signature…",
+  "Firmar y descargar": "Sign and download",
+  "el recibo PDF": "the PDF receipt",
+  "Generando…": "Generating…",
+  "Descargar recibo PDF": "Download PDF receipt",
+  "Todavía no recibiste pagos con Caudal.": "You haven't received Caudal payments yet.",
+  "Listo: descargaste {file}. Compartilo con quien te lo pida.":
+    "Done: you downloaded {file}. Share it with whoever asks for it.",
+  "No hay conexión con la red.": "No connection to the network.",
+  "Qué es Caudal": "What Caudal is",
+  "DEMO · simulación local": "DEMO · local simulation",
+  "Verificar": "Verify",
+  "Subí o pegá el archivo que te pasó el trabajador. Comprobamos su firma, que sea de este contrato y recalculamos cada cifra desde la cadena. El archivo no sale de tu navegador.":
+    "Upload or paste the file the worker gave you. We check its signature and that it belongs to this contract, and we recompute every figure from the chain. The file never leaves your browser.",
+  "Archivo del pasaporte (.json)": "Passport file (.json)",
+  "O pegá su contenido": "Or paste its content",
+  "Pegá acá el contenido del archivo del pasaporte":
+    "Paste the passport file content here",
+  "Leyendo la cadena…": "Reading the chain…",
+  "Pasaporte válido": "Valid passport",
+  "No se puede confiar en este pasaporte": "This passport cannot be trusted",
+  "Firmado por la wallet del trabajador": "Signed by the worker's wallet",
+  "Es de este contrato y esta red ({net})": "It belongs to this contract and network ({net})",
+  "Las cifras coinciden con la cadena": "The figures match the chain",
+  "No coinciden con la cadena: {list}": "They do not match the chain: {list}",
+  "Foto al {when}": "Snapshot at {when}",
+  " · modo privado (solo totales)": " · private mode (totals only)",
+  ". Cifras recalculadas desde la cadena:": ". Figures recomputed from the chain:",
+  "← Volver a Caudal": "← Back to Caudal",
+  "Caudal · Recibo de ingresos": "Caudal · Income receipt",
+  "Emitido el {when}": "Issued on {when}",
+  "Trabajador: {address}": "Worker: {address}",
+  "{n} activos": "{n} active",
+  "{n} cerrados": "{n} closed",
+  "Generado por Caudal. Las cifras son recalculables desde la cadena de Cardano.":
+    "Generated by Caudal. The figures are recomputable from the Cardano chain.",
+  "termina en {value}": "ends in {value}",
+
+  // ------------------------------------------------------- stat labels (app)
+  "Te llega": "You receive",
+  "Bloqueado en contratos": "Locked in contracts",
+  "Disponible para trabajadores": "Available to workers",
+  "Pagado": "Paid",
+  "Pagos activos": "Active payments",
+  "Bloqueado en el contrato": "Locked in the contract",
+  "Fluyendo ahora": "Flowing now",
+  "Comisiones cobradas": "Fees collected",
+  "Bloqueado": "Locked",
+  "Cargá a tu equipo desde un Excel o invitalos con un link, y pagá el período entero.":
+    "Load your team from an Excel file or invite them with a link, and pay the whole period.",
+  "Cancelaste el pago: {amount} a {name}, el resto volvió a vos":
+    "You cancelled the payment: {amount} to {name}, the rest came back to you",
+  "{job}: armando": "{job}: building",
+  "{job}: firmá en tu wallet": "{job}: sign in your wallet",
+  "{job}: esperando confirmación": "{job}: waiting for confirmation",
+
+  // ------------------------------------------- demo data shown as concepts
+  "Nómina · Semana": "Payroll · Week",
+  "Nómina · Quincena": "Payroll · Fortnight",
+  "Nómina · Mes": "Payroll · Month",
+  "Albañilería · obra Belgrano": "Masonry · Belgrano site",
+  "Pintura · obra Palermo": "Painting · Palermo site",
 };
 
 export type TVars = Record<string, string | number>;

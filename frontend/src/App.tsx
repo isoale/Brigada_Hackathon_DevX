@@ -1272,22 +1272,26 @@ function PayrollPage({
         fee: netEstimate,
         feeEstimate: true,
         rows: [
-          ["Período", periodLabel(p.period, lang)],
-          ["Empleados", String(queue.length)],
+          [t("Período"), periodLabel(p.period, lang)],
+          [t("Empleados"), String(queue.length)],
           [
-            "Sueldos que fluyen",
+            t("Sueldos que fluyen"),
             <b key="a">{formatAda(totalAmount, 2)} ADA</b>,
           ],
           [
-            "Comisiones ({fee}, mín. 1 ADA c/u)",
+            t("Comisiones ({fee}, mín. 1 ADA c/u)", {
+              fee: pct(config.feeBps),
+            }),
             `${formatAda(totalFees, 2)} ADA`,
           ],
           [
-            "Depósitos reembolsables",
-            `${formatAda(totalDeposits, 2)} ADA (vuelven al cerrar cada pago)`,
+            t("Depósitos reembolsables"),
+            t("{amount} ADA (vuelven al cerrar cada pago)", {
+              amount: formatAda(totalDeposits, 2),
+            }),
           ],
           [
-            "Sale de tu billetera (aprox., con red)",
+            t("Sale de tu billetera (aprox., con red)"),
             <b key="t">{formatAda(needed, 2)} ADA</b>,
           ],
         ],
@@ -1430,7 +1434,7 @@ function PayrollPage({
                   forgetPayroll(session.address);
                   setP(emptyPayroll(lang));
                   setState({});
-                  setMsgs(["Borré la nómina de este navegador."]);
+                  setMsgs([t("Borré la nómina de este navegador.")]);
                 }}
               >
                 {t("Borrar")}
@@ -2215,15 +2219,17 @@ function flowingAt(s: Stream, now: number): boolean {
 }
 
 function timeLeft(ms: number): string {
-  if (ms <= 0) return "terminado";
+  const lang = currentLang();
+  if (ms <= 0) return translate("terminado", lang);
   const s = Math.floor(ms / 1000);
   const d = Math.floor(s / 86400);
   const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
-  if (d > 0) return `termina en ${d} d ${h} h`;
-  if (h > 0) return `termina en ${h} h ${m} min`;
-  if (m > 0) return `termina en ${m} min ${s % 60} s`;
-  return `termina en ${s} s`;
+  const ends = (value: string) => translate("termina en {value}", lang, { value });
+  if (d > 0) return ends(`${d} d ${h} h`);
+  if (h > 0) return ends(`${h} h ${m} min`);
+  if (m > 0) return ends(`${m} min ${s % 60} s`);
+  return ends(`${s} s`);
 }
 
 /**
@@ -2933,12 +2939,15 @@ function Dashboard({
           }),
           fee: feeOf(built),
           rows: [
-            ["De", meta[st.id]?.company ?? nameOf(st.datum.sender)],
+            [t("De"), meta[st.id]?.company ?? nameOf(st.datum.sender)],
             [
-              "Disponible que cobrás",
+              t("Disponible que cobrás"),
               <b key="a">{formatAda(amount, 6)} ADA</b>,
             ],
-            ["Ya cobrado antes", `${formatAda(st.datum.withdrawn, 2)} ADA`],
+            [
+              t("Ya cobrado antes"),
+              `${formatAda(st.datum.withdrawn, 2)} ADA`,
+            ],
           ],
           note: t(
             "Cada pago es una transacción aparte: tu wallet pide una firma por cada uno.",
@@ -3174,7 +3183,7 @@ function Dashboard({
                       : (fm?.worker ?? nameOf(e.recipient))}
                   </b>
                   {fm?.concept && (
-                    <span className="muted"> · {fm.concept}</span>
+                    <span className="muted"> · {t(fm.concept)}</span>
                   )}
                 </span>
                 <span className="muted small">
@@ -4487,21 +4496,23 @@ function EnterPublic({
                 ))}
               {!has && (
                 <p className="ep-note">
-                  Instalá la <b>extensión</b> del navegador (Chrome, Brave o
-                  Edge) y recargá. La web de Eternl abierta en una pestaña no se
-                  conecta con otras apps.
+                  {t("Instalá la ")}
+                  <b>{t("extensión")}</b>
+                  {t(
+                    " del navegador (Chrome, Brave o Edge) y recargá. La web de Eternl abierta en una pestaña no se conecta con otras apps.",
+                  )}
                 </p>
               )}
             </div>
 
             <ul className="ep-facts">
               <li>
-                <Icon name="lock" size={16} /> Tus claves nunca salen de la
-                wallet
+                <Icon name="lock" size={16} />{" "}
+                {t("Tus claves nunca salen de la wallet")}
               </li>
               <li>
-                <Icon name="info" size={16} /> Red de prueba: el ADA no tiene
-                valor y todo es público
+                <Icon name="info" size={16} />{" "}
+                {t("Red de prueba: el ADA no tiene valor y todo es público")}
               </li>
             </ul>
           </div>
@@ -4722,13 +4733,9 @@ function FundCard({ address }: { address: string }) {
         {t(
           "Para abrir o cobrar pagos necesitás tADA (no tiene valor). Pedilo gratis en el faucet de Cardano: ",
         )}
-        <b>Preprod Testnet</b>
-        {t(" → ")}
-        <b>Receive test ADA</b>
-        {t(" → ")}
-        {t("pegá tu dirección")}
-        {t(" → ")}
-        <b>Request funds</b>. {t("Llega en un par de minutos; el saldo se actualiza solo.")}
+        <b>Preprod Testnet</b> → <b>Receive test ADA</b> →{" "}
+        {t("pegá tu dirección")} → <b>Request funds</b>.{" "}
+        {t("Llega en un par de minutos; el saldo se actualiza solo.")}
       </p>
       <div className="row">
         <button
@@ -5088,18 +5095,21 @@ function CreateStream({
         confirm: t("Firmar y abrir el pago"),
         fee: netFee,
         rows: [
-          ["Para", name || t("dirección sin nombre")],
-          ["Dirección completa", fullAddr(resolved)],
-          ["Activo", isAda ? "ADA" : assetFullId(assetId)],
+          [t("Para"), name || t("dirección sin nombre")],
+          [t("Dirección completa"), fullAddr(resolved)],
+          [t("Activo"), isAda ? "ADA" : assetFullId(assetId)],
           [
-            "Monto que fluye",
+            t("Monto que fluye"),
             isAda
               ? `${formatAda(total, 2)} ADA`
               : `${fa(total, dec)} ${assetUnit} (${total} unidades base, ${dec} decimales)`,
           ],
-          ["Empieza", dateTime(start)],
-          ["Termina", dateTime(start + durationMs)],
-          ["Ritmo", t("{rate} por hora", { rate: `${num(perHour, 4)} ${assetUnit}` })],
+          [t("Empieza"), dateTime(start)],
+          [t("Termina"), dateTime(start + durationMs)],
+          [
+            t("Ritmo"),
+            t("{rate} por hora", { rate: `${num(perHour, 4)} ${assetUnit}` }),
+          ],
           [
             isAda
               ? t("Comisión del protocolo ({fee}, mín. 1 ADA)", {
@@ -5111,13 +5121,13 @@ function CreateStream({
             `${fa(fee, isAda ? 2 : dec)} ${assetUnit}${isAda ? effectiveFeeNote(fee, total, config.feeBps, lang) : ""}`,
           ],
           [
-            "Depósito reembolsable",
+            t("Depósito reembolsable"),
             t("{amount} ADA (vuelve cuando el pago se cierra)", {
               amount: formatAda(deposit, 2),
             }),
           ],
           [
-            "Sale de tu billetera en total",
+            t("Sale de tu billetera en total"),
             isAda ? (
               <b key="t">
                 {netFee === null
@@ -5504,20 +5514,23 @@ function StreamCard({
         }),
         fee: netFee,
         rows: [
-          ["De", meta?.company ?? nameOf(d.sender)],
+          [t("De"), meta?.company ?? nameOf(d.sender)],
           [
-            "Disponible que cobrás ahora",
+            t("Disponible que cobrás ahora"),
             <b key="a">
               {fa(amount, 6)} {unitLabel(d)}
             </b>,
           ],
-          ["Ya cobrado antes", `${fa(d.withdrawn, 2)} ${unitLabel(d)}`],
           [
-            "Todavía no devengado",
+            t("Ya cobrado antes"),
+            `${fa(d.withdrawn, 2)} ${unitLabel(d)}`,
+          ],
+          [
+            t("Todavía no devengado"),
             `${fa(d.total - d.withdrawn - amount, 2)} ${unitLabel(d)}`,
           ],
           [
-            "Llega a tu billetera (menos el costo de red)",
+            t("Llega a tu billetera (menos el costo de red)"),
             dec === 6 && unitLabel(d) === "ADA"
               ? netFee === null
                 ? t("{amount} ADA menos el costo de red", {
@@ -5573,16 +5586,16 @@ function StreamCard({
         danger: true,
         fee: feeOf(built),
         rows: [
-          ["Trabajador", meta?.worker ?? nameOf(d.recipient)],
-          ["Dirección del trabajador", fullAddr(d.recipient)],
+          [t("Trabajador"), meta?.worker ?? nameOf(d.recipient)],
+          [t("Dirección del trabajador"), fullAddr(d.recipient)],
           [
-            "Recibe lo ganado hasta ahora",
+            t("Recibe lo ganado hasta ahora"),
             <b key="r">
               {fa(toRecipient, 4)} {unitLabel(d)}
             </b>,
           ],
           [
-            "Vuelve a vos",
+            t("Vuelve a vos"),
             t("{amount} + {deposit} ADA de depósito", {
               amount: `${fa(d.total - d.withdrawn - toRecipient, 2)} ${unitLabel(d)}`,
               deposit: formatAda(d.deposit, 2),
@@ -5621,10 +5634,13 @@ function StreamCard({
         confirm: t("Firmar y pausar"),
         fee: feeOf(built),
         rows: [
-          ["Trabajador", meta?.worker ?? nameOf(d.recipient)],
-          ["Disponible ahora", `${formatAda(available, 2)} ${unitLabel(d)}`],
+          [t("Trabajador"), meta?.worker ?? nameOf(d.recipient)],
           [
-            "Al reanudar",
+            t("Disponible ahora"),
+            `${formatAda(available, 2)} ${unitLabel(d)}`,
+          ],
+          [
+            t("Al reanudar"),
             t("el reloj sigue desde donde quedó; el pago termina más tarde"),
           ],
         ],
@@ -5657,10 +5673,10 @@ function StreamCard({
         confirm: t("Firmar y reanudar"),
         fee: feeOf(built),
         rows: [
-          ["Trabajador", meta?.worker ?? nameOf(d.recipient)],
-          ["Pausado", timeLeft(pausedMs)],
+          [t("Trabajador"), meta?.worker ?? nameOf(d.recipient)],
+          [t("Pausado"), timeLeft(pausedMs)],
           [
-            "Al reanudar",
+            t("Al reanudar"),
             t("el pago vuelve a fluir y termina más tarde por el tiempo pausado"),
           ],
         ],
@@ -5686,7 +5702,7 @@ function StreamCard({
     ? (meta?.company ?? nameOf(d.sender))
     : (meta?.worker ?? nameOf(d.recipient));
   const subtitle =
-    meta?.concept ??
+    (meta?.concept ? t(meta.concept) : null) ??
     (isRecipient
       ? t("te paga")
       : isSender
@@ -5796,7 +5812,10 @@ function StreamCard({
             {t("Cancelar pago")}
           </button>
         )}
-        {isSender && !done && session?.caudal.supportsPause && (
+        {isSender &&
+          !done &&
+          session?.caudal.supportsPause &&
+          stream.scriptVersion !== 1 && (
           <button
             className="btn-text"
             disabled={disabled}
