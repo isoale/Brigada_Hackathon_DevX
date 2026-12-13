@@ -3642,18 +3642,18 @@ html[data-theme="light"] .lhero h1 {
 }
 
 .lbig {
-  font-size: 38px;
+  font-size: 44px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   margin: 4px 0;
-  color: var(--money);
+  color: var(--primary);
   text-shadow: 0 0 28px var(--glow-money);
 }
 
-.lbig span {
-  font-size: 15px;
-  color: var(--muted);
-  font-weight: 500;
+.lbig .lbig-unit {
+  font-size: 16px;
+  color: var(--primary);
+  font-weight: 600;
   text-shadow: none;
 }
 
@@ -3670,6 +3670,11 @@ html[data-theme="light"] .lhero h1 {
 .lcard-signal svg {
   width: 100%;
   height: 100%;
+}
+
+.lcard-row b {
+  color: var(--primary);
+  font-size: 16px;
 }
 
 .lcard-row {

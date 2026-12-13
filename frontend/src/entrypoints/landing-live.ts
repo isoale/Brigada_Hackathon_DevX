@@ -136,7 +136,7 @@ if (root) {
         <span class="chip chip-live">${t.accruing}</span>
       </div>
       <div class="small muted">${t.availableNow}</div>
-      <div class="lbig"><span data-live-balance></span> <span>ADA</span></div>
+      <div class="lbig"><span data-live-balance></span> <span class="lbig-unit">ADA</span></div>
       <div class="small muted" data-live-remaining></div>
       <div class="lcard-signal" aria-hidden="true">
         <svg class="neon-signal" viewBox="0 0 320 40" preserveAspectRatio="none" fill="none">
