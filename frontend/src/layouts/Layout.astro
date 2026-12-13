@@ -72,23 +72,25 @@ const esPath = lang === "en" ? Astro.url.pathname.replace(/^\/en\//, "/") : Astr
       })();
     </script>
     <!-- Enlaces viejos con rutas en el fragmento (/#/app, /#/unirme/…):
-         se traducen a las rutas nuevas sin perder ?demo ni el payload. -->
+         se traducen a las rutas nuevas sin perder ?demo, el payload ni el
+         idioma de la página (/en/…). -->
     <script is:inline>
       (function () {
         var hash = location.hash;
         if (hash.indexOf("#/") !== 0) return;
+        var base = location.pathname.indexOf("/en/") === 0 ? "/en" : "";
         var demo = /[?&]demo\b/.test(location.search) ? "?demo" : "";
         var payload = hash.match(/^#\/unirme\/(.+)$/);
         if (payload) {
-          location.replace("/unirme" + demo + "#" + payload[1]);
+          location.replace(base + "/unirme" + demo + "#" + payload[1]);
           return;
         }
         if (hash.indexOf("#/app") === 0) {
-          location.replace("/app" + demo);
+          location.replace(base + "/app" + demo);
           return;
         }
         if (hash.indexOf("#/pasaporte") === 0) {
-          location.replace("/pasaporte" + demo);
+          location.replace(base + "/pasaporte" + demo);
         }
       })();
     </script>

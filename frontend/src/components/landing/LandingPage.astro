@@ -4,6 +4,7 @@ import CursorGlow from "./CursorGlow.astro";
 import FlowField from "./FlowField.astro";
 import ScrollProgress from "./ScrollProgress.astro";
 import { landingCopy, type Lang } from "../../landing-copy";
+import { localizePath } from "../../i18n";
 import {
   DEMO_ON_DEMAND,
   deploymentFor,
@@ -31,8 +32,8 @@ const t = landingCopy(lang, {
   demoOnDemand,
 });
 
-const realHref = "/app";
-const demoHref = "/app?demo";
+const realHref = localizePath("/app", lang);
+const demoHref = localizePath("/app?demo", lang);
 const appHref = sim ? demoHref : realHref;
 
 const deployment = deploymentFor("preprod") ?? deploymentFor("devnet");
