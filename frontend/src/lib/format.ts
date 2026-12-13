@@ -24,7 +24,26 @@ export function accrued(
   end: number,
   now: number,
 ): bigint {
-  if (now <= start) return 0n;
-  if (now >= end) return total;
-  return (total * BigInt(now - start)) / BigInt(end - start);
+  return accruedPaused(total, start, end, 0, 0, now);
+}
+
+/** Pause-aware accrual: while paused the clock is frozen. */
+export function accruedPaused(
+  total: bigint,
+  start: number,
+  end: number,
+  pausedTotal: number,
+  pausedSince: number,
+  now: number,
+): bigint {
+  const duration = end - start;
+  if (duration <= 0) return now <= start ? 0n : total;
+  const paused =
+    pausedSince > 0
+      ? pausedTotal + Math.max(0, now - pausedSince)
+      : pausedTotal;
+  const elapsed = now - start - paused;
+  if (elapsed <= 0) return 0n;
+  if (elapsed >= duration) return total;
+  return (total * BigInt(elapsed)) / BigInt(duration);
 }

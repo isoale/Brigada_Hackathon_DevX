@@ -1,5 +1,5 @@
 import type { StreamHistory } from "../../../off-chain/src/index.ts";
-import { accrued, formatAda } from "../lib/format";
+import { accruedPaused, formatAda } from "../lib/format";
 import { landingCopy, type Lang } from "../landing-copy";
 import type { NetworkName } from "../network-env";
 
@@ -18,6 +18,8 @@ type Stream = {
     end: number;
     assetPolicy: string;
     assetName: string;
+    pausedSince: number;
+    pausedTotal: number;
   };
 };
 
@@ -192,7 +194,14 @@ if (root) {
 
   const updateFeatured = (stream: Stream) => {
     const datum = stream.datum;
-    const earned = accrued(datum.total, datum.start, datum.end, now);
+    const earned = accruedPaused(
+      datum.total,
+      datum.start,
+      datum.end,
+      datum.pausedTotal,
+      datum.pausedSince,
+      now,
+    );
     const available = earned - datum.withdrawn;
     const pct = Number((earned * 1000n) / datum.total) / 10;
     const days = Math.max(0, Math.ceil((datum.end - now) / 86_400_000));

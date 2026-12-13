@@ -28,6 +28,8 @@ const datum = (withdrawn: bigint): StreamDatum => ({
   end: 60_000,
   withdrawn,
   deposit: 3_000_000n,
+  pausedSince: 0,
+  pausedTotal: 0,
 });
 const io = (address: string, lovelace: bigint, d?: StreamDatum, nft = true) => ({
   address,

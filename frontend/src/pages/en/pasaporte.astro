@@ -1,0 +1,13 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import AppPage from "../../components/AppPage";
+---
+
+<Layout
+  title="Caudal · verify a passport"
+  description="Verify a Caudal income passport against the Cardano chain."
+  lang="en"
+  noindex
+>
+  <AppPage client:only="react" view="pasaporte" lang="en" />
+</Layout>

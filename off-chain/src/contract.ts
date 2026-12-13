@@ -1,6 +1,6 @@
 import type { IFetcher, ISubmitter, UTxO } from "@meshsdk/core";
 
-import { bundledBlueprint } from "./blueprint.generated.js";
+import { bundledBlueprint, bundledBlueprintV1 } from "./blueprint.generated.js";
 
 // Shared, framework-agnostic plumbing: the bundled on-chain blueprint and the
 // Settings reference. The Caudal stream contract itself lives in ./stream.ts.
@@ -35,7 +35,7 @@ export function findValidator(blueprint: Blueprint, suffix: string): string {
 }
 
 /** The blueprint inlined at build time, or null if none was bundled. */
-export { bundledBlueprint };
+export { bundledBlueprint, bundledBlueprintV1 };
 
 /** Whether a blueprint was bundled into this build. */
 export function hasBundledBlueprint(): boolean {
@@ -47,15 +47,16 @@ export function hasBundledBlueprint(): boolean {
  * blueprint. One multi-purpose validator: its `mint` and `spend` entries share
  * the same code. Throws if no blueprint was bundled.
  */
-export function getStreamValidator(): string {
-  if (bundledBlueprint === null) {
+export function getStreamValidator(version: 1 | 2 = 2): string {
+  const blueprint = version === 1 ? bundledBlueprintV1 : bundledBlueprint;
+  if (blueprint === null) {
     throw new Error(
-      "No blueprint was bundled into this build. Build the on-chain component " +
-        "(its `just build` writes ../blueprint/plutus.json), then run the " +
-        "off-chain `just build`.",
+      `No v${version} blueprint was bundled into this build. Build the on-chain ` +
+        "component (its `just build` writes ../blueprint/plutus.json), then run " +
+        "the off-chain `just build`.",
     );
   }
-  return findValidator(bundledBlueprint, "stream.spend");
+  return findValidator(blueprint, "stream.spend");
 }
 
 /**

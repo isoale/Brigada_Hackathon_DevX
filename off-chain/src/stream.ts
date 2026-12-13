@@ -7,6 +7,8 @@ import {
   guard,
   mConStr0,
   mConStr1,
+  mConStr2,
+  mConStr3,
   mint,
   type NetworkInput,
   type PartEntry,
@@ -51,6 +53,10 @@ export type StreamDatum = {
   withdrawn: bigint;
   /** Lovelace kept for min-ADA, returned to the sender on Cancel. */
   deposit: bigint;
+  /** POSIX ms when paused; 0 while running. */
+  pausedSince: number;
+  /** Total milliseconds paused so far. Extends the calendar end. */
+  pausedTotal: number;
 };
 
 /** A live stream: its UTxO, its id (NFT asset name) and decoded datum. */
@@ -69,6 +75,12 @@ export type CaudalParams = {
   maxFeeBps: number;
   /** Minimum lovelace deposit per stream. */
   minDeposit: bigint;
+  /**
+   * Script hash of the deployment's stream script. Lets the contract pick v1
+   * (9-field datum, no per-stream pause) or v2 (11-field datum, Pause/Resume)
+   * from the bundled blueprints. Omit to use the latest (v2).
+   */
+  expectedScriptHash?: string;
 };
 
 export const BPS_DENOMINATOR = 10_000n;
@@ -88,9 +100,28 @@ const streamTag = (id: string) => ({ type: "inline" as const, data: { type: "Mes
 
 /** Mirror of on-chain `accrued`: floor(total * (now-start)/(end-start)), clamped. */
 export function accrued(total: bigint, start: number, end: number, now: number): bigint {
-  if (now <= start) return 0n;
-  if (now >= end) return total;
-  return (total * BigInt(now - start)) / BigInt(end - start);
+  return accruedPaused(total, start, end, 0, 0, now);
+}
+
+/** Pause-aware accrual. While paused, the clock freezes. */
+export function accruedPaused(
+  total: bigint,
+  start: number,
+  end: number,
+  pausedTotal: number,
+  pausedSince: number,
+  now: number,
+): bigint {
+  const duration = end - start;
+  if (duration <= 0) return now <= start ? 0n : total;
+  const paused =
+    pausedSince > 0
+      ? pausedTotal + Math.max(0, now - pausedSince)
+      : pausedTotal;
+  const elapsed = now - start - paused;
+  if (elapsed <= 0) return 0n;
+  if (elapsed >= duration) return total;
+  return (total * BigInt(elapsed)) / BigInt(duration);
 }
 
 /** Mirror of on-chain `creation_fee`. */
@@ -145,9 +176,12 @@ export function addressToData(bech32: string): Data {
   return mConStr0([payment, stake]);
 }
 
-/** A new stream's datum as Plutus data (Mesh format). */
-export function streamDatumData(d: StreamDatum): Data {
-  return mConStr0([
+/**
+ * A stream's datum as Plutus data (Mesh format). `version` 1 is the deployed
+ * 9-field shape; version 2 adds `paused_since` and `paused_total`.
+ */
+export function streamDatumData(d: StreamDatum, version: 1 | 2 = 2): Data {
+  const fields: Data[] = [
     addressToData(d.sender),
     addressToData(d.recipient),
     d.assetPolicy,
@@ -157,7 +191,11 @@ export function streamDatumData(d: StreamDatum): Data {
     BigInt(d.end),
     d.withdrawn,
     d.deposit,
-  ]);
+  ];
+  if (version === 2) {
+    fields.push(BigInt(d.pausedSince), BigInt(d.pausedTotal));
+  }
+  return mConStr0(fields);
 }
 
 type PlutusJson = {
@@ -182,9 +220,10 @@ export function decodeStreamDatum(datum: string | object, networkId: number): St
   const json =
     typeof datum === "string" ? deserializeDatum<PlutusJson>(datum) : (datum as PlutusJson);
   const f = json.fields ?? [];
-  if (Number(json.constructor) !== 0 || f.length !== 9) {
+  if (Number(json.constructor) !== 0 || (f.length !== 9 && f.length !== 11)) {
     throw new Error("not a Caudal stream datum");
   }
+  const v2 = f.length === 11;
   return {
     sender: serializeAddressObj(f[0] as unknown as PubKeyAddress | ScriptAddress, networkId),
     recipient: serializeAddressObj(f[1] as unknown as PubKeyAddress | ScriptAddress, networkId),
@@ -195,6 +234,8 @@ export function decodeStreamDatum(datum: string | object, networkId: number): St
     end: Number(int(f[6])),
     withdrawn: int(f[7]),
     deposit: int(f[8]),
+    pausedSince: v2 ? Number(int(f[9])) : 0,
+    pausedTotal: v2 ? Number(int(f[10])) : 0,
   };
 }
 
@@ -237,6 +278,10 @@ export class CaudalContract {
   readonly policyId: string;
   /** The stream script's address (no stake credential). */
   readonly scriptAddress: string;
+  /** Which bundled blueprint this deployment uses (1 or 2). */
+  readonly scriptVersion: 1 | 2;
+  /** Per-stream Pause/Resume exists only in v2. */
+  readonly supportsPause: boolean;
 
   private readonly provider: ChainProviderLike;
   private readonly wallet: TxWallet;
@@ -248,8 +293,18 @@ export class CaudalContract {
     this.wallet = input.wallet;
     this.params = input.params;
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
-    this.scriptCode = caudalScript(input.params);
-    this.policyId = resolveScriptHash(this.scriptCode, LANGUAGE_VERSION);
+    const v2Script = caudalScript(input.params, 2);
+    const v1Script = caudalScript(input.params, 1);
+    const expected = input.params.expectedScriptHash;
+    const v2Hash = resolveScriptHash(v2Script, LANGUAGE_VERSION);
+    const v1Hash = resolveScriptHash(v1Script, LANGUAGE_VERSION);
+    this.scriptVersion =
+      expected !== undefined && expected === v1Hash && expected !== v2Hash
+        ? 1
+        : 2;
+    this.supportsPause = this.scriptVersion === 2;
+    this.scriptCode = this.scriptVersion === 1 ? v1Script : v2Script;
+    this.policyId = this.scriptVersion === 1 ? v1Hash : v2Hash;
     this.scriptAddress = this.builder.scriptAddress({
       code: this.scriptCode,
       version: LANGUAGE_VERSION,
@@ -352,6 +407,8 @@ export class CaudalContract {
       end: args.end,
       withdrawn: 0n,
       deposit,
+      pausedSince: 0,
+      pausedTotal: 0,
     };
     const unit = assetUnit(datum);
     const isAda = unit === "lovelace";
@@ -372,7 +429,7 @@ export class CaudalContract {
       output({
         address: this.scriptAddress,
         value: streamValue,
-        datum: { type: "inline", data: streamDatumData(datum) },
+        datum: { type: "inline", data: streamDatumData(datum, this.scriptVersion) },
         label: "stream",
       }),
       referenceInput({ utxo: config.utxo, label: "settings" }),
@@ -404,7 +461,14 @@ export class CaudalContract {
     // `now` is the latest block's time: slot-aligned, so the validator's lower
     // bound is exactly `now` and the datum we write matches what it computes.
     const at = now ?? (await chainTime(this.provider));
-    const newWithdrawn = accrued(datum.total, datum.start, datum.end, at);
+    const newWithdrawn = accruedPaused(
+      datum.total,
+      datum.start,
+      datum.end,
+      datum.pausedTotal,
+      datum.pausedSince,
+      at,
+    );
     const amount = newWithdrawn - datum.withdrawn;
     if (amount <= 0n) throw new Error("Nothing to claim yet.");
 
@@ -480,7 +544,15 @@ export class CaudalContract {
     const until = at + TX_TTL_MS;
     // The validator reads `now` from the upper bound, which Mesh places at or
     // before `until`; paying what has accrued by `until` always covers it.
-    const owed = accrued(datum.total, datum.start, datum.end, until) - datum.withdrawn;
+    const owed =
+      accruedPaused(
+        datum.total,
+        datum.start,
+        datum.end,
+        datum.pausedTotal,
+        datum.pausedSince,
+        until,
+      ) - datum.withdrawn;
     const unit = assetUnit(datum);
 
     const parts: PartEntry[] = [
@@ -514,11 +586,93 @@ export class CaudalContract {
     const built = await this.builder.build(parts, { payer: this.wallet });
     return { built, toRecipient: owed > 0n ? owed : 0n };
   }
+
+  /**
+   * Build the Pause transaction: the sender freezes the clock. The validator
+   * reads `now` from the finite UPPER bound, so `paused_since` is set to
+   * `until`. The value and the rest of the datum stay exactly the same.
+   */
+  async pause(stream: Stream, now?: number): Promise<BuiltTx> {
+    if (!this.supportsPause) {
+      throw new Error(
+        "This deployment uses the v1 stream script: redeploy to enable Pause.",
+      );
+    }
+    const { datum, utxo } = stream;
+    if (datum.pausedSince > 0) throw new Error("The stream is already paused.");
+    const at = now ?? (await chainTime(this.provider));
+    const until = at + TX_TTL_MS;
+    const next: StreamDatum = { ...datum, pausedSince: until };
+    const built = await this.builder.build(
+      [
+        spend.plutus({
+          utxo,
+          script: this.script,
+          redeemer: { data: mConStr2([]) }, // Pause
+          label: "stream",
+        }),
+        output({
+          address: utxo.output.address,
+          value: valueOf(utxo),
+          datum: { type: "inline", data: streamDatumData(next) },
+          label: "continuation",
+        }),
+        validity({ from: at, until }),
+        guard.pubKey({ address: datum.sender }),
+      ],
+      { payer: this.wallet },
+    );
+    return built;
+  }
+
+  /**
+   * Build the Resume transaction: the sender unfreezes the clock. The
+   * validator reads `now` from the finite LOWER bound (`at`), so the paused
+   * interval is `at - paused_since`.
+   */
+  async resume(stream: Stream, now?: number): Promise<BuiltTx> {
+    if (!this.supportsPause) {
+      throw new Error(
+        "This deployment uses the v1 stream script: redeploy to enable Resume.",
+      );
+    }
+    const { datum, utxo } = stream;
+    if (datum.pausedSince === 0) throw new Error("The stream is not paused.");
+    const at = now ?? (await chainTime(this.provider));
+    if (at < datum.pausedSince) {
+      throw new Error("The chain time is before the pause; wait for a block.");
+    }
+    const next: StreamDatum = {
+      ...datum,
+      pausedSince: 0,
+      pausedTotal: datum.pausedTotal + (at - datum.pausedSince),
+    };
+    const built = await this.builder.build(
+      [
+        spend.plutus({
+          utxo,
+          script: this.script,
+          redeemer: { data: mConStr3([]) }, // Resume
+          label: "stream",
+        }),
+        output({
+          address: utxo.output.address,
+          value: valueOf(utxo),
+          datum: { type: "inline", data: streamDatumData(next) },
+          label: "continuation",
+        }),
+        validity({ from: at, until: at + TX_TTL_MS }),
+        guard.pubKey({ address: datum.sender }),
+      ],
+      { payer: this.wallet },
+    );
+    return built;
+  }
 }
 
 /** Apply the deployment parameters to the bundled `stream` validator. */
-export function caudalScript(params: CaudalParams): string {
-  return applyParamsToScript(getStreamValidator(), [
+export function caudalScript(params: CaudalParams, version: 1 | 2 = 2): string {
+  return applyParamsToScript(getStreamValidator(version), [
     params.settings.policyId,
     params.settings.tokenName,
     addressToData(params.treasury),

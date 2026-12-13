@@ -4,6 +4,7 @@
  * local storage. Nothing here touches the chain; App.tsx turns each row into
  * one stream (the contract opens exactly one stream per transaction).
  */
+import { translate, type Lang } from "./i18n.ts";
 
 export type Period = "semana" | "quincena" | "mes";
 
@@ -12,6 +13,11 @@ export const PERIODS: Record<Period, { label: string; weeks: number }> = {
   quincena: { label: "Quincena (14 días)", weeks: 2 },
   mes: { label: "Mes (4 semanas, 28 días)", weeks: 4 },
 };
+
+/** Etiqueta del período en el idioma pedido. */
+export function periodLabel(period: Period, lang: Lang = "es"): string {
+  return translate(PERIODS[period].label, lang);
+}
 
 export type Category = { id: string; name: string; rate: number };
 
@@ -45,6 +51,20 @@ export const MARKS: Record<DayMark, { label: string; short: string }> = {
   ausente: { label: "Ausente", short: "A" },
   franco: { label: "No trabaja ese día", short: "·" },
 };
+
+/** Abreviaturas de la semana para los botones de asistencia. */
+const SHORT: Record<Lang, Record<DayMark, string>> = {
+  es: { trabajo: "✓", feriado: "F", lluvia: "Ll", enfermedad: "E", ausente: "A", franco: "·" },
+  en: { trabajo: "✓", feriado: "H", lluvia: "R", enfermedad: "S", ausente: "A", franco: "·" },
+};
+
+/** Marca del día (etiqueta y abreviatura) en el idioma pedido. */
+export function marksFor(lang: Lang = "es"): Record<DayMark, { label: string; short: string }> {
+  const out = {} as Record<DayMark, { label: string; short: string }>;
+  for (const key of Object.keys(MARKS) as DayMark[])
+    out[key] = { label: translate(MARKS[key].label, lang), short: SHORT[lang][key] };
+  return out;
+}
 export const MARK_ORDER: DayMark[] = [
   "trabajo",
   "feriado",
@@ -60,6 +80,11 @@ export const ABSENCES: Absence[] = [
   "ausente",
 ];
 export const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+
+/** Nombres cortos de los días en el idioma pedido. */
+export function weekdaysFor(lang: Lang = "es"): string[] {
+  return WEEKDAYS.map((d) => translate(d, lang));
+}
 
 export const DEFAULT_PAID: Record<Absence, boolean> = {
   feriado: true,
@@ -105,15 +130,19 @@ export function adjustOf(
 }
 
 /** One line for people, e.g. "−1 día (lluvia)". Empty when there is nothing to adjust. */
-export function adjustText(p: Payroll, e: Employee): string {
+export function adjustText(p: Payroll, e: Employee, lang: Lang = "es"): string {
   const a = adjustOf(p, e);
   if (a.days === 0) return "";
+  const marks = marksFor(lang);
   const why = Object.entries(a.unpaid)
-    .map(([m, n]) => `${n} ${MARKS[m as DayMark].label.toLowerCase()}`)
+    .map(([m, n]) => `${n} ${marks[m as DayMark].label.toLowerCase()}`)
     .join(", ");
   const sign = a.days > 0 ? "+" : "−";
   const n = Math.abs(a.days);
-  return `${sign}${n} día${n === 1 ? "" : "s"}${a.days < 0 && why ? ` (${why})` : a.days > 0 ? " extra" : ""}`;
+  const unit =
+    lang === "en" ? (n === 1 ? " day" : " days") : ` día${n === 1 ? "" : "s"}`;
+  const extra = a.days > 0 ? translate(" extra", lang) : "";
+  return `${sign}${n}${unit}${a.days < 0 && why ? ` (${why})` : extra}`;
 }
 
 export type Payroll = {
@@ -130,8 +159,16 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: "ayudante", name: "Ayudante", rate: 20 },
 ];
 
-export function emptyPayroll(): Payroll {
-  return { categories: DEFAULT_CATEGORIES, employees: [], period: "semana" };
+/** Categorías iniciales con el nombre en el idioma pedido (los ids no cambian). */
+export function defaultCategories(lang: Lang = "es"): Category[] {
+  return DEFAULT_CATEGORIES.map((c) => ({
+    ...c,
+    name: translate(c.name, lang),
+  }));
+}
+
+export function emptyPayroll(lang: Lang = "es"): Payroll {
+  return { categories: defaultCategories(lang), employees: [], period: "semana" };
 }
 
 let seq = 0;
@@ -169,29 +206,37 @@ export function clampDays(d: number): number {
 // --------------------------------------------------------------------- CSV
 
 const HEADERS = ["nombre", "direccion", "categoria", "dias", "valor_dia"];
+const HEADERS_EN = ["name", "address", "category", "days", "daily_rate"];
 
-export function templateCsv(): string {
-  return [
-    HEADERS.join(";"),
-    "Juan Pérez;addr_test1...;Oficial;5;40",
-    "Ana Gómez;addr_test1...;Ayudante;3;",
-  ].join("\n");
+export function templateCsv(lang: Lang = "es"): string {
+  return lang === "en"
+    ? [
+        HEADERS_EN.join(";"),
+        "Juan Pérez;addr_test1...;Official;5;40",
+        "Ana Gómez;addr_test1...;Helper;3;",
+      ].join("\n")
+    : [
+        HEADERS.join(";"),
+        "Juan Pérez;addr_test1...;Oficial;5;40",
+        "Ana Gómez;addr_test1...;Ayudante;3;",
+      ].join("\n");
 }
 
-export function toCsv(p: Payroll): string {
-  const rows = p.employees.map((e) =>
-    [
+export function toCsv(p: Payroll, lang: Lang = "es"): string {
+  const rows = p.employees.map((e) => {
+    const rate = String(rateOf(p, e));
+    return [
       e.name,
       e.address,
       p.categories.find((c) => c.id === e.categoryId)?.name ?? "",
       String(e.days),
       // Always the effective rate, so the file stands on its own.
-      String(rateOf(p, e)).replace(".", ","),
+      lang === "en" ? rate : rate.replace(".", ","),
     ]
       .map((v) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v))
-      .join(";"),
-  );
-  return [HEADERS.join(";"), ...rows].join("\n");
+      .join(";");
+  });
+  return [(lang === "en" ? HEADERS_EN : HEADERS).join(";"), ...rows].join("\n");
 }
 
 function splitLine(line: string, sep: string): string[] {
@@ -280,19 +325,26 @@ export function importCsv(
   text: string,
   into: Payroll,
   isAddress: (a: string) => boolean,
+  lang: Lang = "es",
 ): ImportResult {
+  const tr = (s: string, vars?: Record<string, string | number>) =>
+    translate(s, lang, vars);
   const lines = text
     .replace(/^﻿/, "")
     .split(/\r?\n/)
     .filter((l) => l.trim() !== "");
   const errors: string[] = [];
   if (lines.length === 0)
-    return { payroll: into, added: 0, errors: ["El archivo está vacío."] };
+    return { payroll: into, added: 0, errors: [tr("El archivo está vacío.")] };
   if (lines.length > MAX_IMPORT_ROWS + 1)
     return {
       payroll: into,
       added: 0,
-      errors: [`Son demasiadas filas: el máximo es ${MAX_IMPORT_ROWS} por vez.`],
+      errors: [
+        tr("Son demasiadas filas: el máximo es {max} por vez.", {
+          max: MAX_IMPORT_ROWS,
+        }),
+      ],
     };
   // Cells copied from Excel or Google Sheets arrive separated by tabs.
   const count = (ch: string) => lines[0].split(ch).length - 1;
@@ -313,7 +365,7 @@ export function importCsv(
     return {
       payroll: into,
       added: 0,
-      errors: ["Falta la columna «direccion»."],
+      errors: [tr("Falta la columna «direccion».")],
     };
 
   const categories = [...into.categories];
@@ -324,35 +376,51 @@ export function importCsv(
     const at = n + (has ? 2 : 1);
     const get = (i: number) => (i >= 0 ? (row[i] ?? "") : "");
     const address = get(cAddr);
-    const name = get(cName) || `Empleado ${employees.length + 1}`;
+    const name = get(cName) || tr("Empleado {n}", { n: employees.length + 1 });
     if (!isAddress(address)) {
       errors.push(
         /^addr1/.test(address)
-          ? `Fila ${at} (${name}): es una dirección de mainnet; Caudal corre en la red de prueba (addr_test1…).`
-          : `Fila ${at} (${name}): dirección inválida.`,
+          ? tr("Fila {row} ({name}): es una dirección de mainnet; Caudal corre en la red de prueba (addr_test1…).", { row: at, name })
+          : tr("Fila {row} ({name}): dirección inválida.", { row: at, name }),
       );
       continue;
     }
     if (employees.some((e) => e.address === address)) {
-      errors.push(`Fila ${at} (${name}): esa dirección ya está en la nómina.`);
+      errors.push(
+        tr("Fila {row} ({name}): esa dirección ya está en la nómina.", {
+          row: at,
+          name,
+        }),
+      );
       continue;
     }
     const days = parseNumber(get(cDays));
     if (days === undefined || Number.isNaN(days) || days < 1 || days > 7) {
-      errors.push(`Fila ${at} (${name}): «dias» tiene que ser de 1 a 7.`);
+      errors.push(
+        tr("Fila {row} ({name}): «dias» tiene que ser de 1 a 7.", { row: at, name }),
+      );
       continue;
     }
     const rate = parseNumber(get(cRate));
     if (rate !== undefined && (Number.isNaN(rate) || rate <= 0)) {
-      errors.push(`Fila ${at} (${name}): «valor_dia» no es un número válido.`);
+      errors.push(
+        tr("Fila {row} ({name}): «valor_dia» no es un número válido.", {
+          row: at,
+          name,
+        }),
+      );
       continue;
     }
-    const catName = get(cCat) || categories[0]?.name || "General";
+    const catName = get(cCat) || categories[0]?.name || tr("General");
     let cat = categories.find((c) => norm(c.name) === norm(catName));
     if (!cat) {
       if (rate === undefined) {
         errors.push(
-          `Fila ${at} (${name}): la categoría «${catName}» no existe; poné su valor por día.`,
+          tr("Fila {row} ({name}): la categoría «{cat}» no existe; poné su valor por día.", {
+            row: at,
+            name,
+            cat: catName,
+          }),
         );
         continue;
       }
@@ -424,7 +492,7 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
 }
 
 /** The files of a .zip (stored or deflated), by name. */
-async function unzip(buf: ArrayBuffer): Promise<Map<string, Uint8Array>> {
+async function unzip(buf: ArrayBuffer, lang: Lang = "es"): Promise<Map<string, Uint8Array>> {
   const v = new DataView(buf);
   const bytes = new Uint8Array(buf);
   let eocd = -1;
@@ -437,7 +505,8 @@ async function unzip(buf: ArrayBuffer): Promise<Map<string, Uint8Array>> {
       eocd = i;
       break;
     }
-  if (eocd < 0) throw new Error("No es un archivo .xlsx válido.");
+  if (eocd < 0)
+    throw new Error(translate("No es un archivo .xlsx válido.", lang));
   const count = v.getUint16(eocd + 10, true);
   let p = v.getUint32(eocd + 16, true);
   const files = new Map<string, Uint8Array>();
@@ -474,8 +543,11 @@ const colIndex = (ref: string) =>
  * importCsv. Reads text (shared or inline) and numbers; formulas give their
  * last computed value.
  */
-export async function xlsxToCsv(buf: ArrayBuffer): Promise<string> {
-  const files = await unzip(buf);
+export async function xlsxToCsv(
+  buf: ArrayBuffer,
+  lang: Lang = "es",
+): Promise<string> {
+  const files = await unzip(buf, lang);
   const text = (name: string) => {
     const f = files.get(name);
     return f ? new TextDecoder().decode(f) : "";
@@ -491,7 +563,7 @@ export async function xlsxToCsv(buf: ArrayBuffer): Promise<string> {
     [...files.keys()]
       .filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))
       .sort()[0] ?? "";
-  if (!sheetName) throw new Error("El Excel no tiene hojas.");
+  if (!sheetName) throw new Error(translate("El Excel no tiene hojas.", lang));
   const doc = xml(text(sheetName));
   const lines: string[] = [];
   for (const row of [...doc.getElementsByTagName("row")]) {

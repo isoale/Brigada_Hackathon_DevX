@@ -6,6 +6,7 @@ import { settingsRefFor } from "./settings.js";
 import {
   accrued,
   addressToData,
+  CaudalContract,
   type CaudalParams,
   caudalScript,
   creationFee,
@@ -80,6 +81,8 @@ describe("Stream datum", () => {
     end: 1_700_003_600_000,
     withdrawn: 123n,
     deposit: 2_000_000n,
+    pausedSince: 0,
+    pausedTotal: 0,
   };
 
   it("round-trips through CBOR, base and enterprise addresses alike", () => {
@@ -121,5 +124,26 @@ describe.runIf(hasBundledBlueprint())("Stream script", () => {
     const base = resolveScriptHash(caudalScript(params(0)), "V3");
     expect(resolveScriptHash(caudalScript(params(1)), "V3")).not.toBe(base);
     expect(resolveScriptHash(caudalScript(params(0, 50)), "V3")).not.toBe(base);
+  });
+
+  it("selects v1 when the deployment points at the old script", () => {
+    const p = params(0);
+    const v1 = resolveScriptHash(caudalScript(p, 1), "V3");
+    const v2 = resolveScriptHash(caudalScript(p, 2), "V3");
+    expect(v1).not.toBe(v2);
+
+    const contract = (expectedScriptHash?: string) =>
+      new CaudalContract({
+        provider: {} as never,
+        network: "preprod",
+        wallet: {} as never,
+        params: { ...p, expectedScriptHash },
+      });
+
+    expect(contract(v1).scriptVersion).toBe(1);
+    expect(contract(v1).supportsPause).toBe(false);
+    expect(contract(v2).scriptVersion).toBe(2);
+    expect(contract(v2).supportsPause).toBe(true);
+    expect(contract(undefined).scriptVersion).toBe(2);
   });
 });

@@ -1,0 +1,13 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import AppPage from "../../components/AppPage";
+---
+
+<Layout
+  title="Caudal · join a payroll"
+  description="Connect your wallet and certify that the address is yours to join a Caudal payroll."
+  lang="en"
+  noindex
+>
+  <AppPage client:only="react" view="unirme" lang="en" />
+</Layout>

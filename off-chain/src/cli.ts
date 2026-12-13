@@ -22,7 +22,13 @@ import {
   waitUntil,
 } from "./node.js";
 import { chainTime, DEFAULT_FEE_BPS, launchSettings } from "./settings.js";
-import { accrued, assetUnit, CaudalContract, type Stream } from "./stream.js";
+import {
+  accrued,
+  accruedPaused,
+  assetUnit,
+  CaudalContract,
+  type Stream,
+} from "./stream.js";
 
 // Caudal CLI (`just -f off-chain/Justfile <recipe>` or `npx tsx src/cli.ts`).
 //
@@ -219,7 +225,14 @@ async function waitForFunds(wallet: MeshWallet): Promise<void> {
 function printStream(s: Stream, now: number): void {
   const d = s.datum;
   const unit = assetUnit(d);
-  const acc = accrued(d.total, d.start, d.end, now);
+  const acc = accruedPaused(
+    d.total,
+    d.start,
+    d.end,
+    d.pausedTotal,
+    d.pausedSince,
+    now,
+  );
   const amount = (x: bigint) => (unit === "lovelace" ? `${fmtAda(x)} ADA` : `${x} ${unit}`);
   console.log(`• ${s.id}`);
   console.log(`    ${d.sender}  →  ${d.recipient}`);

@@ -3,8 +3,9 @@
 A sender locks an amount of one asset (ADA or a native token such as a
 stablecoin) that **accrues linearly, millisecond by millisecond**, to a
 recipient between `start` and `end`. The recipient claims whatever has accrued
-whenever they want; the sender can cancel at any time, which pays the recipient
-everything accrued up to that moment and returns the rest. A small protocol fee
+whenever they want; the sender can pause or resume the flow (freezing the
+clock, never the accrued balance) and can cancel at any time, which pays the
+recipient everything accrued up to that moment and returns the rest. A small protocol fee
 is charged when a stream is created. A contracts-library **Settings** instance
 holds the pause switch and the fee.
 
@@ -16,7 +17,7 @@ Settings shape: [`on-chain/lib/protocol_settings.ak`](../on-chain/lib/protocol_s
 
 | Actor | Can do |
 |---|---|
-| **Sender** (employer) | Create a stream; Cancel it at any time. |
+| **Sender** (employer) | Create a stream; Pause/Resume its flow; Cancel it at any time. |
 | **Recipient** (worker) | Claim what has accrued. |
 | **Governance** (Settings authority: a key today, a script such as a DAO tomorrow) | Pause/unpause the protocol; change the fee within the hard cap. |
 | **Treasury** | Receives creation fees. Passive. |
@@ -78,20 +79,24 @@ StreamDatum {
 ### Accrual
 
 ```
-accrued(now) = 0                                    if now <= start
-             = total                                if now >= end
-             = floor(total * (now - start) / (end - start))   otherwise
+paused(now)  = paused_total + max(0, now - paused_since)   if paused_since > 0
+             = paused_total                                otherwise
+active(now)  = clamp(now - start - paused(now), 0, end - start)
+
+accrued(now) = floor(total * active(now) / (end - start))
 ```
 
 Floor division rounds **down**: the recipient is never paid ahead of the exact
 real-valued accrual, and the final claim (at or after `end`) is exactly
 `total - withdrawn`, so nothing is ever lost to rounding. `accrued` is
-non-decreasing in `now`, and it never divides by zero.
+non-decreasing in `now`, and it never divides by zero. While paused, `active`
+stops growing: the worker keeps everything already accrued, and the remaining
+active time is not lost, it moves the calendar end forward.
 
 ### Redeemers
 
 - Mint: `Create { seed }` | `Close`
-- Spend: `Claim` | `Cancel`
+- Spend: `Claim` | `Cancel` | `Pause` | `Resume`
 
 ## 4. Transactions
 
@@ -160,6 +165,20 @@ reason the default `min_deposit` is 3 ADA, so a partial claim near the end,
 whose continuation holds `deposit` plus a few lovelace, always stays above
 min-ADA.
 
+### Pause (spend `Pause`) and Resume (spend `Resume`)
+
+Both are signed by the **sender** and leave the stream open.
+
+- **Pause**: requires `paused_since = 0` and a live stream (something left to
+  accrue). `now` is the **upper** bound, so the pause never starts before real
+  time. The continuation keeps the same full address, the same value and the
+  same datum with only `paused_since := now`.
+- **Resume**: requires `paused_since > 0`. `now` is the **lower** bound (the
+  worker gets the benefit of any doubt). The continuation keeps the same full
+  address, value and datum with `paused_total := paused_total + (now -
+  paused_since)` and `paused_since := 0`.
+- The stream NFT is neither minted nor burned.
+
 ### Cancel (spend `Cancel` + mint `Close`)
 
 Inputs: the stream UTxO. Mint: `-1` stream NFT. Outputs: recipient's payout,
@@ -219,6 +238,9 @@ applied.
 | I16 | Payouts outside the stream UTxO (Cancel payout, final-claim deposit) carry the stream id as inline datum: no double satisfaction with other contracts. | Claim rule 5, Cancel rule 4 |
 | I17 | Sender and recipient are key addresses: no script party that could reject the I16 tag, authorize through a permissive withdraw-0, or be Caudal itself. | Create rule 3 |
 | I18 | The sender signs the Create: nobody opens a stream in someone else's name. | Create rule 3 |
+| I19 | Pause/Resume are sender-only and preserve value and the rest of the datum. | Pause/Resume |
+| I20 | Paused time never reduces what has already accrued; the worker can always claim. | `accrued` (freeze), Claim |
+| I21 | A paused stream cannot be paused again and a running one cannot be resumed. | Pause/Resume |
 
 Each invariant has negative tests in `caudal.ak` (`create_fails_*`,
 `claim_fails_*`, `cancel_fails_*`).

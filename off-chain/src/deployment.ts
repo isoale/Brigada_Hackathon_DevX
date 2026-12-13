@@ -35,5 +35,6 @@ export function caudalParamsFor(deployment: CaudalDeployment, networkId: number)
     treasury: deployment.treasury,
     maxFeeBps: deployment.maxFeeBps,
     minDeposit: BigInt(deployment.minDeposit),
+    expectedScriptHash: deployment.derived?.streamPolicyId,
   };
 }

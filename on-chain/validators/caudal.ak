@@ -57,6 +57,12 @@ pub type StreamDatum {
   /// Lovelace kept in the UTxO so it always meets the ledger's min-ADA, even
   /// once everything has been claimed. Returned to the sender on Cancel.
   deposit: Int,
+  /// POSIX ms when the sender paused the stream; 0 while it is running. While
+  /// paused the clock is frozen: the stream keeps its remaining active time.
+  paused_since: Int,
+  /// Total milliseconds the stream has been paused so far. The calendar end
+  /// extends by this much (freeze-the-clock semantics).
+  paused_total: Int,
 }
 
 /// Redeemer of the stream NFT policy.
@@ -75,6 +81,10 @@ pub type StreamAction {
   /// Sender closes the stream: recipient gets what has accrued, sender the
   /// rest.
   Cancel
+  /// Sender freezes the clock: accrued stops growing until Resume.
+  Pause
+  /// Sender unfreezes the clock, adding the paused time to `paused_total`.
+  Resume
 }
 
 pub const bps_denominator = 10_000
@@ -95,18 +105,49 @@ pub fn stream_token_name(seed: OutputReference) -> AssetName {
   )
 }
 
-/// Amount accrued at time `now`: 0 before `start`, `total` from `end` on,
-/// linear in between. Floored (integer division), so it never pays out more
-/// than the exact real-valued accrual (I5), and it is non-decreasing in `now`.
-/// Never divides by zero: when `start >= end`, every `now` hits one of the
-/// first two branches.
-pub fn accrued(total: Int, start: Int, end: Int, now: Int) -> Int {
-  if now <= start {
-    0
-  } else if now >= end {
-    total
+/// Milliseconds already paused by `now` (including the pause in progress).
+pub fn paused_at(paused_total: Int, paused_since: Int, now: Int) -> Int {
+  if paused_since > 0 {
+    let current = now - paused_since
+    paused_total + ( if current > 0 { current } else { 0 } )
   } else {
-    total * ( now - start ) / ( end - start )
+    paused_total
+  }
+}
+
+/// Amount accrued at time `now` for an unpaused stream. 0 before `start`,
+/// `total` from `end` on, linear in between. Floored (integer division), so it
+/// never pays out more than the exact real-valued accrual (I5), and it is
+/// non-decreasing in `now`.
+pub fn accrued(total: Int, start: Int, end: Int, now: Int) -> Int {
+  accrued_paused(total, start, end, 0, 0, now)
+}
+
+/// Amount accrued at time `now`, discounting paused time. While paused the
+/// clock is frozen: `now - start - paused_at(now)` is the active elapsed time,
+/// so a stream paused for D keeps its remaining active time and its calendar
+/// end extends by D. Floored and non-decreasing in `now`; `end` is the active
+/// duration boundary (`end - start` active milliseconds).
+pub fn accrued_paused(
+  total: Int,
+  start: Int,
+  end: Int,
+  paused_total: Int,
+  paused_since: Int,
+  now: Int,
+) -> Int {
+  let duration = end - start
+  if duration <= 0 {
+    if now <= start { 0 } else { total }
+  } else {
+    let elapsed = now - start - paused_at(paused_total, paused_since, now)
+    if elapsed <= 0 {
+      0
+    } else if elapsed >= duration {
+      total
+    } else {
+      total * elapsed / duration
+    }
   }
 }
 
@@ -225,6 +266,8 @@ validator stream(
       // The worker can always take what has accrued (spec: "Pause").
       Claim -> validate_claim(datum, own_output, own_hash, token, tx)
       Cancel -> validate_cancel(datum, own_hash, token, tx)
+      Pause -> validate_pause(datum, own_output, own_hash, token, tx)
+      Resume -> validate_resume(datum, own_output, own_hash, token, tx)
     }
   }
 
@@ -272,8 +315,10 @@ fn validate_create(
   expect InlineDatum(raw) = out.datum
   expect datum: StreamDatum = raw
 
-  // Well-formed stream.
+  // Well-formed stream; a new stream starts running.
   expect datum.withdrawn == 0
+  expect datum.paused_since == 0
+  expect datum.paused_total == 0
   expect datum.total > 0
   expect datum.start < datum.end
   expect datum.deposit >= min_deposit
@@ -352,7 +397,14 @@ fn validate_claim(
   // I6 — "now" is the finite lower bound of the validity range. The ledger
   // rejects a tx before its lower bound, so it never runs ahead of real time.
   expect Finite(now) = validity_range.lower_bound.bound_type
-  let new_withdrawn = accrued(datum.total, datum.start, datum.end, now)
+  let new_withdrawn = accrued_paused(
+    datum.total,
+    datum.start,
+    datum.end,
+    datum.paused_total,
+    datum.paused_since,
+    now,
+  )
   let delta = new_withdrawn - datum.withdrawn
   // I1 — withdrawn strictly increases; nothing to claim means no tx.
   expect delta > 0
@@ -423,6 +475,119 @@ fn validate_continuation(
   )
 }
 
+/// Shared by Pause and Resume: the stream continues as a single output holding
+/// the NFT, at the same full address, with the same value; only pause fields
+/// change. The NFT is neither minted nor burned.
+fn validate_state_change(
+  own_output: Output,
+  own_hash: PolicyId,
+  token: AssetName,
+  outputs: List<Output>,
+  mint: Assets,
+  next: StreamDatum,
+) -> Bool {
+  expect dict.is_empty(tokens(mint, own_hash))
+  expect [cont] = list.filter(
+    outputs,
+    fn(output) { quantity_of(output.value, own_hash, token) > 0 },
+  )
+  expect cont.address == own_output.address
+  expect cont.reference_script == None
+  let next_data: Data = next
+  expect cont.datum == InlineDatum(next_data)
+  cont.value == own_output.value
+}
+
+/// Pause: the sender freezes the clock. `paused_since` is set to the finite
+/// UPPER bound, so the pause never starts before real time (the worker keeps
+/// any time already accrued). Only a live, not-yet-finished stream can pause.
+fn validate_pause(
+  datum: StreamDatum,
+  own_output: Output,
+  own_hash: PolicyId,
+  token: AssetName,
+  tx: Transaction,
+) -> Bool {
+  let Transaction {
+      outputs,
+      mint,
+      validity_range,
+      extra_signatories,
+      withdrawals,
+      ..
+    }
+    = tx
+
+  expect
+    authorization.is_authorized(
+      datum.sender.payment_credential,
+      extra_signatories,
+      withdrawals,
+    )
+  expect datum.paused_since == 0
+  expect Finite(now) = validity_range.upper_bound.bound_type
+  expect now >= datum.start
+  expect
+    accrued_paused(
+      datum.total,
+      datum.start,
+      datum.end,
+      datum.paused_total,
+      datum.paused_since,
+      now,
+    ) < datum.total
+
+  validate_state_change(
+    own_output,
+    own_hash,
+    token,
+    outputs,
+    mint,
+    StreamDatum { ..datum, paused_since: now },
+  )
+}
+
+/// Resume: the sender unfreezes the clock. The pause ends no earlier than the
+/// finite LOWER bound; the paused duration is added to `paused_total` and the
+/// calendar end effectively moves forward by that much.
+fn validate_resume(
+  datum: StreamDatum,
+  own_output: Output,
+  own_hash: PolicyId,
+  token: AssetName,
+  tx: Transaction,
+) -> Bool {
+  let Transaction {
+      outputs,
+      mint,
+      validity_range,
+      extra_signatories,
+      withdrawals,
+      ..
+    }
+    = tx
+
+  expect
+    authorization.is_authorized(
+      datum.sender.payment_credential,
+      extra_signatories,
+      withdrawals,
+    )
+  expect datum.paused_since > 0
+  expect Finite(now) = validity_range.lower_bound.bound_type
+  expect now >= datum.paused_since
+  let paused_total = datum.paused_total + ( now - datum.paused_since )
+
+  validate_state_change(
+    own_output,
+    own_hash,
+    token,
+    outputs,
+    mint,
+    StreamDatum { ..datum, paused_since: 0, paused_total: paused_total },
+  )
+}
+
 /// Cancel: the sender closes the stream. The recipient must receive everything
 /// accrued and not yet withdrawn; the NFT is burned; the sender takes the rest.
 fn validate_cancel(
@@ -454,7 +619,14 @@ fn validate_cancel(
   // after its upper bound, so this is never earlier than real time: a sender
   // cannot backdate the cancellation to pay the recipient less.
   expect Finite(now) = validity_range.upper_bound.bound_type
-  let owed = accrued(datum.total, datum.start, datum.end, now) - datum.withdrawn
+  let owed = accrued_paused(
+    datum.total,
+    datum.start,
+    datum.end,
+    datum.paused_total,
+    datum.paused_since,
+    now,
+  ) - datum.withdrawn
 
   // The NFT is burned: the stream ends here.
   expect [Pair(name, -1)] = tokens(mint, own_hash) |> dict.to_pairs
@@ -503,6 +675,8 @@ fn base_datum() -> StreamDatum {
     end: 2_000_000,
     withdrawn: 0,
     deposit: 2_000_000,
+    paused_since: 0,
+    paused_total: 0,
   }
 }
 
@@ -1133,6 +1307,157 @@ test close_fails_when_minting() fail {
       mint: from_asset(test_stream_hash, token(), 1),
     },
   )
+}
+
+// --- Pause / Resume ------------------------------------------------------------
+
+/// Pause at `now` (the tx upper bound), signed by `signer`.
+fn pause_tx(datum: StreamDatum, now: Int, signer: ByteArray) -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [stream_input(datum)],
+    outputs: [stream_utxo(StreamDatum { ..datum, paused_since: now })],
+    validity_range: interval.between(now - 60_000, now),
+    extra_signatories: [signer],
+  }
+    |> with_settings(False, fee_bps)
+}
+
+/// Resume at `now` (the tx lower bound), signed by `signer`.
+fn resume_tx(datum: StreamDatum, now: Int, signer: ByteArray) -> Transaction {
+  let paused_total = datum.paused_total + ( now - datum.paused_since )
+  Transaction {
+    ..placeholder,
+    inputs: [stream_input(datum)],
+    outputs: [
+      stream_utxo(StreamDatum { ..datum, paused_since: 0, paused_total: paused_total }),
+    ],
+    validity_range: interval.between(now, now + 60_000),
+    extra_signatories: [signer],
+  }
+    |> with_settings(False, fee_bps)
+}
+
+test pause_ok() {
+  run_spend(
+    base_datum(),
+    Pause,
+    pause_tx(base_datum(), 1_200_000, sender_pkh),
+  )
+}
+
+test resume_ok() {
+  let paused = StreamDatum { ..base_datum(), paused_since: 1_200_000 }
+  run_spend(paused, Resume, resume_tx(paused, 1_700_000, sender_pkh))
+}
+
+test pause_fails_when_recipient_signs() fail {
+  run_spend(
+    base_datum(),
+    Pause,
+    pause_tx(base_datum(), 1_200_000, recipient_pkh),
+  )
+}
+
+test resume_fails_when_recipient_signs() fail {
+  let paused = StreamDatum { ..base_datum(), paused_since: 1_200_000 }
+  run_spend(paused, Resume, resume_tx(paused, 1_700_000, recipient_pkh))
+}
+
+test pause_fails_when_already_paused() fail {
+  let paused = StreamDatum { ..base_datum(), paused_since: 1_200_000 }
+  run_spend(paused, Pause, pause_tx(paused, 1_300_000, sender_pkh))
+}
+
+test resume_fails_when_not_paused() fail {
+  run_spend(base_datum(), Resume, resume_tx(base_datum(), 1_700_000, sender_pkh))
+}
+
+test pause_fails_before_start() fail {
+  run_spend(
+    base_datum(),
+    Pause,
+    pause_tx(base_datum(), 500_000, sender_pkh),
+  )
+}
+
+test pause_fails_after_finished() fail {
+  // At the active end everything has accrued: nothing left to freeze.
+  run_spend(
+    base_datum(),
+    Pause,
+    pause_tx(base_datum(), 2_000_000, sender_pkh),
+  )
+}
+
+test pause_fails_if_value_changes() fail {
+  let datum = base_datum()
+  let tx = pause_tx(datum, 1_200_000, sender_pkh)
+  expect [out] = tx.outputs
+  let tampered = Transaction {
+    ..tx,
+    outputs: [
+      Output {
+        ..out,
+        value: add(out.value, ada_policy_id, ada_asset_name, 1),
+      },
+    ],
+  }
+  run_spend(datum, Pause, tampered)
+}
+
+test resume_fails_if_value_changes() fail {
+  let paused = StreamDatum { ..base_datum(), paused_since: 1_200_000 }
+  let tx = resume_tx(paused, 1_700_000, sender_pkh)
+  expect [out] = tx.outputs
+  let tampered = Transaction {
+    ..tx,
+    outputs: [
+      Output {
+        ..out,
+        value: add(out.value, ada_policy_id, ada_asset_name, 1),
+      },
+    ],
+  }
+  run_spend(paused, Resume, tampered)
+}
+
+test claim_while_paused_freezes_the_clock() {
+  // Paused at 1.2M: at 1.5M only 200 ms of active time elapsed (200 ADA).
+  let paused = StreamDatum { ..base_datum(), paused_since: 1_200_000 }
+  run_spend(
+    paused,
+    Claim,
+    claim_tx(paused, 1_500_000, 200_000_000, recipient_pkh),
+  )
+}
+
+test claim_after_resume_ok() {
+  // Paused 1.2M → 1.7M (500 ms), resumed: at 1.8M, 300 ms active elapsed.
+  let resumed = StreamDatum {
+    ..base_datum(),
+    paused_total: 500_000,
+    withdrawn: 200_000_000,
+  }
+  run_spend(
+    resumed,
+    Claim,
+    claim_tx(resumed, 1_800_000, 300_000_000, recipient_pkh),
+  )
+}
+
+test paused_clock_freezes_and_resumes() {
+  let total = 1_000_000
+  let at_pause = accrued_paused(total, 0, 1_000, 0, 400, 900)
+  let still_paused = accrued_paused(total, 0, 1_000, 0, 400, 950)
+  let after_resume = accrued_paused(total, 0, 1_000, 500, 0, 1_000)
+  let at_new_end = accrued_paused(total, 0, 1_000, 500, 0, 1_500)
+  and {
+    at_pause == 400_000,
+    still_paused == 400_000,
+    after_resume == 500_000,
+    at_new_end == total,
+  }
 }
 
 // --- Math properties (spot checks) -------------------------------------------

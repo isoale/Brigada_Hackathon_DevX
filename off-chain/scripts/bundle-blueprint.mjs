@@ -12,10 +12,13 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 // blueprint/plutus.json is copied there by `just build` in on-chain; a fresh
 // clone (CI, Vercel) only has the committed on-chain/plutus.json.
-const blueprintPath = [
+const v2Path = [
   resolve(here, "..", "..", "blueprint", "plutus.json"),
   resolve(here, "..", "..", "on-chain", "plutus.json"),
 ].find((p) => existsSync(p)) ?? resolve(here, "..", "..", "blueprint", "plutus.json");
+// The v1 blueprint is committed so the app can keep talking to an already
+// deployed v1 stream script until the v2 redeploy lands.
+const v1Path = resolve(here, "..", "..", "blueprint", "plutus.v1.json");
 const outPath = resolve(here, "..", "src", "blueprint.generated.ts");
 
 const header =
@@ -23,19 +26,25 @@ const header =
   "// Regenerated from ../blueprint/plutus.json before each build.\n" +
   'import type { Blueprint } from "./contract.js";\n\n';
 
-let body;
-if (existsSync(blueprintPath)) {
-  const blueprint = JSON.parse(readFileSync(blueprintPath, "utf-8"));
-  body = `export const bundledBlueprint: Blueprint | null = ${JSON.stringify(
-    blueprint,
-    null,
-    2,
-  )};\n`;
-  console.log(`Bundled ${blueprint.validators?.length ?? 0} validators from blueprint.`);
-} else {
-  body = "export const bundledBlueprint: Blueprint | null = null;\n";
-  console.log("No blueprint found; emitted a null placeholder.");
-}
+const read = (path) => {
+  if (!existsSync(path)) return null;
+  const blueprint = JSON.parse(readFileSync(path, "utf-8"));
+  console.log(
+    `Bundled ${blueprint.validators?.length ?? 0} validators from ${path}`,
+  );
+  return blueprint;
+};
+
+const v2 = read(v2Path);
+const v1 = read(v1Path);
+
+const body =
+  `export const bundledBlueprint: Blueprint | null = ${
+    v2 ? JSON.stringify(v2, null, 2) : "null"
+  };\n\n` +
+  `export const bundledBlueprintV1: Blueprint | null = ${
+    v1 ? JSON.stringify(v1, null, 2) : "null"
+  };\n`;
 
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, header + body);

@@ -11,6 +11,7 @@ import {
 
 import {
   accrued,
+  accruedPaused,
   creationFee,
   type HistoryEvent,
   type HistoryKind,
@@ -21,9 +22,12 @@ import {
 } from "../../off-chain/src/index.ts";
 import { PassportCard, PassportVerifier } from "./Passport";
 import { CaudalLogo } from "./components/CaudalLogo";
+import { LangSwitch } from "./components/LangSwitch";
 import { DistributionBar } from "./components/DistributionBar";
 import { FiatLine } from "./components/Fiat";
 import { ThemeToggle } from "./components/ThemeToggle";
+import { currentLang, localizePath, localeOf, translate, type Lang } from "./i18n";
+import { LangProvider, useAppLang } from "./i18n-react";
 import {
   availableCip30,
   cip30Wallet,
@@ -53,6 +57,10 @@ import {
   type Wallet,
   storeProof,
   type Profile,
+  dateTime,
+  timeOf,
+  dayMonth,
+  hourMinute,
   saveProfile,
   loadProfile,
   FAUCET_URL,
@@ -99,6 +107,9 @@ import {
   WEEKDAYS,
   MARK_ORDER,
   MARKS,
+  marksFor,
+  weekdaysFor,
+  periodLabel,
   ABSENCES,
   clampDays,
   type Employee,
@@ -155,6 +166,15 @@ const unitLabel = (d: { assetPolicy: string; assetName: string }): string =>
   d.assetPolicy === "" && d.assetName === ""
     ? "ADA"
     : (d.assetName || d.assetPolicy).slice(0, 8).toUpperCase() + "…";
+
+/** Nombre corto del período para frases ("semana" / "week"). */
+const PERIOD_SHORT: Record<Period, [string, string]> = {
+  semana: ["semana", "week"],
+  quincena: ["quincena", "fortnight"],
+  mes: ["mes", "month"],
+};
+const periodShort = (p: Period, lang: Lang): string =>
+  PERIOD_SHORT[p][lang === "en" ? 1 : 0];
 
 
 type EventKind =
@@ -321,6 +341,7 @@ const DEMO_CARD: Record<
  * a permission, the contract checks every signature.
  */
 function Enter({ onEnter }: { onEnter: (a: Access) => void }) {
+  const { t, lang } = useAppLang();
   const wallets = availableCip30();
   if (!SIM && NETWORK === "preprod")
     return <EnterPublic wallets={wallets} onEnter={onEnter} />;
@@ -329,25 +350,32 @@ function Enter({ onEnter }: { onEnter: (a: Access) => void }) {
     <div className="enter-wrap">
       <main className="enter">
         <div className="enter-top">
-          <a href="/" className="link">
+          <a href={localizePath("/", lang)} className="link">
             ← Caudal
           </a>
           <NetBadge />
-          <ThemeToggle label="Cambiar entre modo claro y oscuro" />
+          <LangSwitch />
+          <ThemeToggle label={t("Cambiar entre modo claro y oscuro")} />
         </div>
-        <h1>Conectá tu wallet</h1>
+        <h1>{t("Conectá tu wallet")}</h1>
         <p className="lead">
-          No hay usuario ni contraseña: tu identidad es tu wallet. Después de
-          conectarla vas a ver lo que te corresponde: <b>Pagar</b> siempre,{" "}
-          <b>Cobrar</b> si alguien te paga, y <b>Admin</b> solo si tu clave
-          gobierna el protocolo. Antes de cada operación te mostramos qué vas a
-          firmar; tus claves nunca salen de la wallet.
+          {t(
+            "No hay usuario ni contraseña: tu identidad es tu wallet. Después de conectarla vas a ver lo que te corresponde: ",
+          )}
+          <b>{t("Pagar")}</b>
+          {t(" siempre, ")}
+          <b>{t("Cobrar")}</b>
+          {t(" si alguien te paga, y ")}
+          <b>{t("Admin")}</b>
+          {t(
+            " solo si tu clave gobierna el protocolo. Antes de cada operación te mostramos qué vas a firmar; tus claves nunca salen de la wallet.",
+          )}
         </p>
         <NetworkBanner />
 
         <div className="enter-grid">
           <section className="panel enter-panel">
-            <h3>🔐 Wallet CIP-30 · recomendado</h3>
+            <h3>{t("🔐 Wallet CIP-30 · recomendado")}</h3>
             {wallets.length > 0 ? (
               <div className="enter-wallets">
                 {wallets.map((w) => (
@@ -356,16 +384,17 @@ function Enter({ onEnter }: { onEnter: (a: Access) => void }) {
                     className="btn-primary"
                     onClick={() => onEnter({ kind: "cip30", wallet: w.id })}
                   >
-                    <img src={w.icon} alt="" width={18} height={18} /> Conectar{" "}
-                    {w.name}
+                    <img src={w.icon} alt="" width={18} height={18} />{" "}
+                    {t("Conectar {wallet}", { wallet: w.name })}
                   </button>
                 ))}
               </div>
             ) : (
               <>
                 <p className="muted">
-                  No detecté wallets instaladas. Instalá Lace o Eternl y recargá
-                  la página.
+                  {t(
+                    "No detecté wallets instaladas. Instalá Lace o Eternl y recargá la página.",
+                  )}
                 </p>
                 <div className="row">
                   <a
@@ -374,7 +403,7 @@ function Enter({ onEnter }: { onEnter: (a: Access) => void }) {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Descargar Lace
+                    {t("Descargar Lace")}
                   </a>
                   <a
                     className="btn-ghost btn-a"
@@ -382,34 +411,41 @@ function Enter({ onEnter }: { onEnter: (a: Access) => void }) {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Descargar Eternl
+                    {t("Descargar Eternl")}
                   </a>
                 </div>
               </>
             )}
             <p className="small muted">
-              La wallet firma cada transacción en su propia ventana; la app
-              nunca ve tus palabras.
+              {t(
+                "La wallet firma cada transacción en su propia ventana; la app nunca ve tus palabras.",
+              )}
               {NETWORK === "devnet" &&
                 (SIM
                   ? DEMO_ON_DEMAND
-                    ? " Estás en la demo simulada: usá las billeteras demo de abajo."
-                    : " En la demo simulada usá las billeteras demo: las wallets reales se habilitan cuando el contrato esté en preprod."
-                  : " Ojo: las wallets de navegador no se conectan a un devnet local; para probar acá usá las billeteras demo.")}
+                    ? t(
+                        " Estás en la demo simulada: usá las billeteras demo de abajo.",
+                      )
+                    : t(
+                        " En la demo simulada usá las billeteras demo: las wallets reales se habilitan cuando el contrato esté en preprod.",
+                      )
+                  : t(
+                      " Ojo: las wallets de navegador no se conectan a un devnet local; para probar acá usá las billeteras demo.",
+                    ))}
             </p>
             {DEMO_ON_DEMAND && !SIM && (
               <p className="small">
-                ¿No tenés una wallet en preprod?{" "}
-                <a className="link" href="/app?demo">
-                  Probá la demo simulada
+                {t("¿No tenés una wallet en preprod?")}{" "}
+                <a className="link" href={localizePath("/app?demo", lang)}>
+                  {t("Probá la demo simulada")}
                 </a>{" "}
-                (sin blockchain, en tu navegador).
+                {t(" (sin blockchain, en tu navegador).")}
               </p>
             )}
             {DEMO_ON_DEMAND && SIM && (
               <p className="small">
-                <a className="link" href="/app">
-                  Ir a la app real en Cardano Preprod
+                <a className="link" href={localizePath("/app", lang)}>
+                  {t("Ir a la app real en Cardano Preprod")}
                 </a>
               </p>
             )}
@@ -418,15 +454,15 @@ function Enter({ onEnter }: { onEnter: (a: Access) => void }) {
           {NETWORK === "devnet" && (
             <section className="panel enter-panel enter-demo">
               <h3>
-                🧪 Billeteras demo{" "}
+                {t("🧪 Billeteras demo ")}
                 <span className="chip chip-warn">
-                  {SIM ? "simulado" : "solo devnet"}
+                  {SIM ? t("simulado") : t("solo devnet")}
                 </span>
               </h3>
               <p className="muted small">
-                Para probar sin instalar nada. Sus claves son públicas: nunca
-                las uses con plata real. Empezá por la empresa: un recorrido
-                guiado te lleva hasta el cobro.
+                {t(
+                  "Para probar sin instalar nada. Sus claves son públicas: nunca las uses con plata real. Empezá por la empresa: un recorrido guiado te lleva hasta el cobro.",
+                )}
               </p>
               <div className="enter-roles">
                 {(Object.keys(DEMO_CARD) as DemoRole[]).map((r) => (
@@ -436,8 +472,8 @@ function Enter({ onEnter }: { onEnter: (a: Access) => void }) {
                     onClick={() => onEnter({ kind: "demo", role: r })}
                   >
                     <span className="enter-icon">{DEMO_CARD[r].icon}</span>
-                    <b>{DEMO_CARD[r].title}</b>
-                    <span className="muted">{DEMO_CARD[r].text}</span>
+                    <b>{t(DEMO_CARD[r].title)}</b>
+                    <span className="muted">{t(DEMO_CARD[r].text)}</span>
                   </button>
                 ))}
               </div>
@@ -460,17 +496,23 @@ function NetBadge() {
 
 /** What network this is, what that means, and that the chain is public. */
 function NetworkBanner({ scriptAddress }: { scriptAddress?: string }) {
+  const { t } = useAppLang();
   return (
     <div className={`netbanner net-${NETWORK}`}>
       <NetBadge />
       <span>
         {SIM
-          ? "DEMO simulada, sin blockchain: las transacciones se arman y el contrato las valida en tu navegador, pero no se publican. Nada tiene valor; queda guardada en este navegador y «Reiniciar demo» la vuelve a cero."
+          ? t(
+              "DEMO simulada, sin blockchain: las transacciones se arman y el contrato las valida en tu navegador, pero no se publican. Nada tiene valor; queda guardada en este navegador y «Reiniciar demo» la vuelve a cero.",
+            )
           : NETWORK === "devnet"
-            ? "Red de prueba local: el ADA no tiene valor y la cadena se borra al reiniciar el devnet."
-            : "Red de prueba pública de Cardano: el ADA no tiene valor."}{" "}
-        Las direcciones y los montos en Cardano son <b>públicos</b>: la app
-        ordena lo que ves, pero no lo vuelve privado.
+            ? t(
+                "Red de prueba local: el ADA no tiene valor y la cadena se borra al reiniciar el devnet.",
+              )
+            : t("Red de prueba pública de Cardano: el ADA no tiene valor.")}{" "}
+        {t("Las direcciones y los montos en Cardano son ")}
+        <b>{t("públicos")}</b>
+        {t(": la app ordena lo que ves, pero no lo vuelve privado.")}
         {NETWORK === "preprod" && scriptAddress && (
           <>
             {" "}
@@ -479,7 +521,7 @@ function NetworkBanner({ scriptAddress }: { scriptAddress?: string }) {
               target="_blank"
               rel="noreferrer"
             >
-              Ver el contrato en Cardanoscan ↗
+              {t("Ver el contrato en Cardanoscan ↗")}
             </a>
           </>
         )}
@@ -532,6 +574,7 @@ function ReviewModal({
   req: ReviewReq & { resolve: (ok: boolean) => void };
   onClose: () => void;
 }) {
+  const { t } = useAppLang();
   const done = (ok: boolean) => {
     req.resolve(ok);
     onClose();
@@ -554,16 +597,17 @@ function ReviewModal({
       <div className="modal">
         <h3>{req.title}</h3>
         <p className="small muted">
-          Revisá antes de firmar. Después tu wallet te va a pedir la firma:
-          comprobá que muestre la misma red, el mismo monto y el mismo destino.
+          {t(
+            "Revisá antes de firmar. Después tu wallet te va a pedir la firma: comprobá que muestre la misma red, el mismo monto y el mismo destino.",
+          )}
         </p>
         <dl className="facts review">
           <div>
-            <dt>Red</dt>
+            <dt>{t("Red")}</dt>
             <dd>
               {SIM
-                ? "Demo simulada (sin blockchain)"
-                : `Cardano ${NET_LABEL} · red de prueba`}
+                ? t("Demo simulada (sin blockchain)")
+                : t("Cardano {net} · red de prueba", { net: NET_LABEL })}
             </dd>
           </div>
           {req.rows.map(([k, v]) => (
@@ -575,12 +619,12 @@ function ReviewModal({
           <div>
             <dt>
               {req.feeEstimate
-                ? "Costo de red estimado (lo cobra Cardano)"
-                : "Costo de red (lo cobra Cardano)"}
+                ? t("Costo de red estimado (lo cobra Cardano)")
+                : t("Costo de red (lo cobra Cardano)")}
             </dt>
             <dd>
               {req.fee === null ? (
-                <span className="hint-err">costo desconocido</span>
+                <span className="hint-err">{t("costo desconocido")}</span>
               ) : (
                 `${req.feeEstimate ? "≈ " : ""}${formatAda(req.fee, 6)} ADA`
               )}
@@ -589,18 +633,21 @@ function ReviewModal({
         </dl>
         {req.fee === null && (
           <p className="hint-err small">
-            No pude leer el costo de red de esta transacción, así que no te dejo
-            firmarla. Volvé y armala de nuevo.
+            {t(
+              "No pude leer el costo de red de esta transacción, así que no te dejo firmarla. Volvé y armala de nuevo.",
+            )}
           </p>
         )}
         {req.note && <p className="small muted">{req.note}</p>}
         <p className="small muted">
-          La transacción vence en {TX_TTL_MS / 60_000} minutos: si tardás más,
-          la red la rechaza y la armás de nuevo.
+          {t(
+            "La transacción vence en {min} minutos: si tardás más, la red la rechaza y la armás de nuevo.",
+            { min: TX_TTL_MS / 60_000 },
+          )}
         </p>
         <div className="row modal-actions">
           <button className="btn-ghost" onClick={() => done(false)}>
-            Volver
+            {t("Volver")}
           </button>
           <button
             className={req.danger ? "btn-danger strong" : "btn-primary"}
@@ -622,12 +669,21 @@ const fullAddr = (a: string) => <code className="addr">{a}</code>;
  * " (5 % de este pago: se aplica el mínimo de 1 ADA)" when the 1 ADA minimum
  * makes the fee weigh more than the nominal rate; "" otherwise.
  */
-function effectiveFeeNote(fee: bigint, total: bigint, feeBps: number): string {
+function effectiveFeeNote(
+  fee: bigint,
+  total: bigint,
+  feeBps: number,
+  lang: Lang = "es",
+): string {
   if (total <= 0n || fee <= 0n) return "";
   const nominal = (total * BigInt(feeBps) + 9_999n) / 10_000n;
   if (fee <= nominal) return "";
   const share = Number((fee * 10_000n) / total) / 100;
-  return ` (${share.toLocaleString("es-AR", { maximumFractionDigits: 2 })} % de este pago: se aplica el mínimo de 1 ADA)`;
+  return translate(
+    " ({share} % de este pago: se aplica el mínimo de 1 ADA)",
+    lang,
+    { share: share.toLocaleString(localeOf(lang), { maximumFractionDigits: 2 }) },
+  );
 }
 
 // ------------------------------------------------------------------ payroll
@@ -642,7 +698,7 @@ const SAMPLE_SIZE = DEMO_TEAM.length + 1;
 
 type SamplePerson = [string, string, number, string];
 
-function samplePayroll(workerAddress?: string): Payroll {
+function samplePayroll(workerAddress?: string, lang: Lang = "es"): Payroll {
   const people: SamplePerson[] = [
     ...(workerAddress
       ? [[DEMO_PERSON.worker, "oficial", 5, workerAddress] as SamplePerson]
@@ -650,7 +706,7 @@ function samplePayroll(workerAddress?: string): Payroll {
     ...DEMO_TEAM.map(([n, c, d], i): SamplePerson => [n, c, d, teamAddress(i)]),
   ];
   return {
-    ...emptyPayroll(),
+    ...emptyPayroll(lang),
     employees: people.map(([name, categoryId, days, address], i) => ({
       id: `s${i}`,
       name,
@@ -695,8 +751,12 @@ function InviteBox({
   name?: string;
   company: string;
 }) {
+  const { t } = useAppLang();
   const [copied, setCopied] = useState(false);
-  const text = `${name ? `Hola ${name}: ` : "Hola: "}${company} te va a pagar el sueldo con Caudal, por streaming en Cardano. Abrí este link, conectá tu wallet y mandame el código que te da: ${link}`;
+  const text = t(
+    "Hola{name}: {company} te va a pagar el sueldo con Caudal, por streaming en Cardano. Abrí este link, conectá tu wallet y mandame el código que te da: {link}",
+    { name: name ? ` ${name}` : "", company, link },
+  );
   return (
     <div className="invite-box">
       <code className="invite-link">{link}</code>
@@ -710,7 +770,7 @@ function InviteBox({
             });
           }}
         >
-          {copied ? "¡Copiado!" : "Copiar link"}
+          {copied ? t("¡Copiado!") : t("Copiar link")}
         </button>
         <a
           className="btn-outline small btn-a"
@@ -718,17 +778,17 @@ function InviteBox({
           target="_blank"
           rel="noreferrer"
         >
-          Enviar por WhatsApp
+          {t("Enviar por WhatsApp")}
         </a>
         <a
           className="btn-outline small btn-a"
-          href={`mailto:?subject=${encodeURIComponent(`${company}: tu sueldo con Caudal`)}&body=${encodeURIComponent(text)}`}
+          href={`mailto:?subject=${encodeURIComponent(t("{company}: tu sueldo con Caudal", { company }))}&body=${encodeURIComponent(text)}`}
         >
-          Enviar por mail
+          {t("Enviar por mail")}
         </a>
       </div>
       <p className="small muted">
-        Caudal no manda mensajes: lo enviás vos, desde tu WhatsApp o tu mail.
+        {t("Caudal no manda mensajes: lo enviás vos, desde tu WhatsApp o tu mail.")}
       </p>
     </div>
   );
@@ -742,6 +802,7 @@ function JoinPage({
   provider: Provider | null;
   hash: string;
 }) {
+  const { t, lang } = useAppLang();
   const inv = readInvite(hash);
   const wallets = availableCip30();
   const [name, setName] = useState(inv?.n ?? "");
@@ -763,59 +824,65 @@ function JoinPage({
         address,
         code: encodeJoinCode({
           i: inv?.i,
-          n: name.trim() || "Empleado",
+          n: name.trim() || t("Empleado"),
           proof,
         }),
       });
     } catch (e) {
-      setErr(friendlyError(e));
+      setErr(friendlyError(e, lang));
     } finally {
       setBusy(false);
     }
   };
 
   const msg = out
-    ? `Hola${inv ? ` ${inv.c}` : ""}, soy ${name.trim() || "tu empleado"}. Mi código de Caudal: ${out.code}`
+    ? t("Hola{company}, soy {name}. Mi código de Caudal: {code}", {
+        company: inv ? ` ${inv.c}` : "",
+        name: name.trim() || t("tu empleado"),
+        code: out.code,
+      })
     : "";
   return (
     <div className="enter-wrap">
       <main className="enter enter-public join">
         <header className="ep-top">
-          <a className="logo" href="/" title="Volver a la portada">
+          <a className="logo" href={localizePath("/", lang)} title={t("Volver a la portada")}>
             <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span className={`netpill net-${SIM ? "demo" : NETWORK}`}>
             <i />{" "}
             {SIM ? (
-              "DEMO · simulado"
+              t("DEMO · simulado")
             ) : (
               <>
-                Red de prueba · <b>{NET_LABEL}</b>
+                {t("Red de prueba · ")}
+                <b>{NET_LABEL}</b>
               </>
             )}
           </span>
-          <ThemeToggle label="Cambiar entre modo claro y oscuro" />
+          <LangSwitch />
+          <ThemeToggle label={t("Cambiar entre modo claro y oscuro")} />
         </header>
         {!inv ? (
           <section className="panel join-card">
-            <h1>Link inválido</h1>
+            <h1>{t("Link inválido")}</h1>
             <p className="muted">
-              Pedile a tu empresa que te mande el link de nuevo.
+              {t("Pedile a tu empresa que te mande el link de nuevo.")}
             </p>
           </section>
         ) : (
           <section className="panel join-card">
-            <span className="ep-kicker">Invitación</span>
-            <h1>{inv.c} te invita a cobrar con Caudal</h1>
+            <span className="ep-kicker">{t("Invitación")}</span>
+            <h1>{t("{company} te invita a cobrar con Caudal", { company: inv.c })}</h1>
             <p className="lead">
-              Tu sueldo va a fluir por segundo a tu wallet y vas a poder retirar
-              lo ganado cuando quieras. Conectá tu wallet para darle tu
-              dirección a la empresa, firmada por vos.
+              {t(
+                "Tu sueldo va a fluir por segundo a tu wallet y vas a poder retirar lo ganado cuando quieras. Conectá tu wallet para darle tu dirección a la empresa, firmada por vos.",
+              )}
             </p>
             {!out ? (
               <>
                 <label>
-                  Tu nombre
+                  {t("Tu nombre")}
                   <input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -832,7 +899,7 @@ function JoinPage({
                         )
                       }
                     >
-                      Firmar con la billetera demo «Trabajador»
+                      {t("Firmar con la billetera demo «Trabajador»")}
                     </button>
                   ) : wallets.length > 0 ? (
                     wallets.map((w) => (
@@ -843,14 +910,16 @@ function JoinPage({
                         onClick={() => void sign(() => cip30Wallet(w.id))}
                       >
                         <img src={w.icon} alt="" width={22} height={22} />
-                        <span>Conectar {w.name} y firmar</span>
+                        <span>{t("Conectar {wallet} y firmar", { wallet: w.name })}</span>
                       </button>
                     ))
                   ) : (
                     <>
                       <p className="ep-note">
-                        Necesitás una wallet de Cardano en el navegador (Chrome,
-                        Brave o Edge), en la red <b>Preprod</b>.
+                        {t(
+                          "Necesitás una wallet de Cardano en el navegador (Chrome, Brave o Edge), en la red ",
+                        )}
+                        <b>Preprod</b>.
                       </p>
                       <div className="ep-pair">
                         <a
@@ -859,7 +928,7 @@ function JoinPage({
                           target="_blank"
                           rel="noreferrer"
                         >
-                          Instalar Lace
+                          {t("Instalar Lace")}
                         </a>
                         <a
                           className="btn-primary ep-big btn-a"
@@ -867,23 +936,26 @@ function JoinPage({
                           target="_blank"
                           rel="noreferrer"
                         >
-                          Instalar Eternl
+                          {t("Instalar Eternl")}
                         </a>
                       </div>
                     </>
                   )}
                 </div>
                 <p className="small muted">
-                  La firma no mueve fondos ni cuesta nada: solo prueba que esa
-                  dirección es tuya. Nunca te vamos a pedir tus palabras.
+                  {t(
+                    "La firma no mueve fondos ni cuesta nada: solo prueba que esa dirección es tuya. Nunca te vamos a pedir tus palabras.",
+                  )}
                 </p>
                 {err && <p className="hint-err small">{err}</p>}
               </>
             ) : (
               <>
                 <p className="hint-ok">
-                  ✓ Listo. Tu wallet {shortAddr(out.address)} quedó firmada.
-                  Mandale este código a {inv.c}:
+                  {t(
+                    "✓ Listo. Tu wallet {addr} quedó firmada. Mandale este código a {company}:",
+                    { addr: shortAddr(out.address), company: inv.c },
+                  )}
                 </p>
                 <textarea
                   className="join-code"
@@ -901,7 +973,7 @@ function JoinPage({
                       });
                     }}
                   >
-                    {copied ? "¡Copiado!" : "Copiar código"}
+                    {copied ? t("¡Copiado!") : t("Copiar código")}
                   </button>
                   <a
                     className="btn-outline btn-a"
@@ -909,22 +981,25 @@ function JoinPage({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Enviar por WhatsApp
+                    {t("Enviar por WhatsApp")}
                   </a>
                   <a
                     className="btn-outline btn-a"
-                    href={`mailto:?subject=${encodeURIComponent("Mi código de Caudal")}&body=${encodeURIComponent(msg)}`}
+                    href={`mailto:?subject=${encodeURIComponent(t("Mi código de Caudal"))}&body=${encodeURIComponent(msg)}`}
                   >
-                    Enviar por mail
+                    {t("Enviar por mail")}
                   </a>
                 </div>
                 <p className="small muted">
-                  Cuando la empresa abra tu pago, entrá a la app con esta misma
-                  wallet y andá a «Cobrar»: vas a ver tu saldo subir cada
-                  segundo.
+                  {t(
+                    "Cuando la empresa abra tu pago, entrá a la app con esta misma wallet y andá a «Cobrar»: vas a ver tu saldo subir cada segundo.",
+                  )}
                 </p>
-                <a className="link" href={SIM ? "/app?demo" : "/app"}>
-                  Ir a la app →
+                <a
+                  className="link"
+                  href={localizePath(SIM ? "/app?demo" : "/app", lang)}
+                >
+                  {t("Ir a la app →")}
                 </a>
               </>
             )}
@@ -966,8 +1041,9 @@ function PayrollPage({
   run: Runner;
   note: Noter;
 }) {
+  const { t, lang } = useAppLang();
   const [p, setP] = useState<Payroll>(
-    () => loadPayroll(session.address) ?? emptyPayroll(),
+    () => loadPayroll(session.address) ?? emptyPayroll(lang),
   );
   const [msgs, setMsgs] = useState<string[]>([]);
   const [state, setState] = useState<Record<string, RowState>>({});
@@ -992,25 +1068,29 @@ function PayrollPage({
   const acceptCode = async () => {
     const c = decodeJoinCode(code);
     if (!c) {
-      setMsgs(["Ese texto no es un código de Caudal (empieza con CAUDAL1.)."]);
+      setMsgs([
+        t("Ese texto no es un código de Caudal (empieza con CAUDAL1.)."),
+      ]);
       return;
     }
     const a = c.proof.address;
     if (!isValidAddress(a) || !(await verifyProof(c.proof, a))) {
       setMsgs([
-        "La firma del código no es válida: no lo cargué. Pedile que lo genere de nuevo desde su link.",
+        t(
+          "La firma del código no es válida: no lo cargué. Pedile que lo genere de nuevo desde su link.",
+        ),
       ]);
       return;
     }
     if (self(a)) {
       setMsgs([
-        "Ese código es de tu propia wallet: no podés pagarte a vos mismo.",
+        t("Ese código es de tu propia wallet: no podés pagarte a vos mismo."),
       ]);
       return;
     }
     const other = p.employees.find((e) => e.address === a && e.id !== c.i);
     if (other) {
-      setMsgs([`Esa dirección ya es de ${other.name} en la nómina.`]);
+      setMsgs([t("Esa dirección ya es de {name} en la nómina.", { name: other.name })]);
       return;
     }
     storeProof(c.proof);
@@ -1019,7 +1099,9 @@ function PayrollPage({
     if (row) {
       setEmp(row.id, { address: a });
       setMsgs([
-        `Listo: registré la wallet de ${row.name} (firma verificada ✓).`,
+        t("Listo: registré la wallet de {name} (firma verificada ✓).", {
+          name: row.name,
+        }),
       ]);
     } else {
       update({
@@ -1028,7 +1110,7 @@ function PayrollPage({
           ...p.employees,
           {
             id: newId(),
-            name: c.n || `Empleado ${p.employees.length + 1}`,
+            name: c.n || t("Empleado {n}", { n: p.employees.length + 1 }),
             address: a,
             categoryId: p.categories[0]?.id ?? "",
             days: 5,
@@ -1036,7 +1118,10 @@ function PayrollPage({
         ],
       });
       setMsgs([
-        `Listo: agregué a ${c.n} con su wallet verificada ✓. Revisá su categoría y sus días.`,
+        t(
+          "Listo: agregué a {name} con su wallet verificada ✓. Revisá su categoría y sus días.",
+          { name: c.n },
+        ),
       ]);
     }
     setCode("");
@@ -1055,13 +1140,13 @@ function PayrollPage({
   const self = (a: string) => paymentKeyHash(a) === session.pkh;
   const problemOf = (e: Employee) =>
     !e.address
-      ? "esperando su wallet"
+      ? t("esperando su wallet")
       : !isValidAddress(e.address)
-        ? "dirección inválida"
+        ? t("dirección inválida")
         : self(e.address)
-          ? "es tu propia wallet"
+          ? t("es tu propia wallet")
           : amountOf(p, e) <= 0n
-            ? "monto en 0"
+            ? t("monto en 0")
             : null;
   const weeks = PERIODS[p.period].weeks;
   const deposit = BigInt(session.deployment.minDeposit);
@@ -1086,10 +1171,13 @@ function PayrollPage({
   const [paste, setPaste] = useState<string | null>(null);
   const onPaste = () => {
     if (!paste?.trim()) return;
-    const r = importCsv(paste, p, isValidAddress);
+    const r = importCsv(paste, p, isValidAddress, lang);
     update(r.payroll);
     setMsgs([
-      `Importé ${r.added} empleado${r.added === 1 ? "" : "s"}.`,
+      t(
+        r.added === 1 ? "Importé 1 empleado." : "Importé {n} empleados.",
+        { n: r.added },
+      ),
       ...r.errors,
     ]);
     if (r.added > 0) setPaste(null);
@@ -1100,16 +1188,24 @@ function PayrollPage({
     let text: string;
     try {
       text = /\.xlsx$/i.test(f.name)
-        ? await xlsxToCsv(await f.arrayBuffer())
+        ? await xlsxToCsv(await f.arrayBuffer(), lang)
         : await f.text();
     } catch (e) {
-      setMsgs([`No pude leer «${f.name}»: ${(e as Error).message}`]);
+      setMsgs([
+        t("No pude leer «{file}»: {error}", {
+          file: f.name,
+          error: (e as Error).message,
+        }),
+      ]);
       return;
     }
-    const r = importCsv(text, p, isValidAddress);
+    const r = importCsv(text, p, isValidAddress, lang);
     update(r.payroll);
     setMsgs([
-      `Importé ${r.added} empleado${r.added === 1 ? "" : "s"}.`,
+      t(
+        r.added === 1 ? "Importé 1 empleado." : "Importé {n} empleados.",
+        { n: r.added },
+      ),
       ...r.errors,
     ]);
   };
@@ -1117,11 +1213,13 @@ function PayrollPage({
   const addRow = () => {
     const address = draft.address.trim();
     if (address && !isValidAddress(address)) {
-      setMsgs(["La dirección no es válida: tiene que empezar con addr_test1."]);
+      setMsgs([
+        t("La dirección no es válida: tiene que empezar con addr_test1."),
+      ]);
       return;
     }
     if (address && p.employees.some((e) => e.address === address)) {
-      setMsgs(["Esa dirección ya está en la nómina."]);
+      setMsgs([t("Esa dirección ya está en la nómina.")]);
       return;
     }
     update({
@@ -1130,7 +1228,9 @@ function PayrollPage({
         ...p.employees,
         {
           id: newId(),
-          name: draft.name.trim() || `Empleado ${p.employees.length + 1}`,
+          name:
+            draft.name.trim() ||
+            t("Empleado {n}", { n: p.employees.length + 1 }),
           address,
           categoryId: draft.cat || p.categories[0]?.id || "",
           days: clampDays(Number(draft.days)) || 5,
@@ -1142,32 +1242,37 @@ function PayrollPage({
       address
         ? []
         : [
-            "Lo agregué sin wallet: tocá «Invitar» en su fila y mandale el link.",
+            t(
+              "Lo agregué sin wallet: tocá «Invitar» en su fila y mandale el link.",
+            ),
           ],
     );
   };
 
   const pay = () =>
-    run("Pagando la nómina", async (step) => {
+    run(t("Pagando la nómina"), async (step) => {
       const queue = rows.filter(
         (r) => !r.problem && state[r.e.id]?.kind !== "listo",
       );
       if (queue.length === 0) return;
       stop.current = false;
       const ok = await reviewTx({
-        title: `Revisá la nómina: ${queue.length} pagos`,
-        confirm: `Empezar: ${queue.length} firma${queue.length === 1 ? "" : "s"}`,
+        title: t("Revisá la nómina: {n} pagos", { n: queue.length }),
+        confirm:
+          queue.length === 1
+            ? t("Empezar: 1 firma")
+            : t("Empezar: {n} firmas", { n: queue.length }),
         fee: netEstimate,
         feeEstimate: true,
         rows: [
-          ["Período", PERIODS[p.period].label],
+          ["Período", periodLabel(p.period, lang)],
           ["Empleados", String(queue.length)],
           [
             "Sueldos que fluyen",
             <b key="a">{formatAda(totalAmount, 2)} ADA</b>,
           ],
           [
-            `Comisiones (${pct(config.feeBps)}, mín. 1 ADA c/u)`,
+            "Comisiones ({fee}, mín. 1 ADA c/u)",
             `${formatAda(totalFees, 2)} ADA`,
           ],
           [
@@ -1179,16 +1284,25 @@ function PayrollPage({
             <b key="t">{formatAda(needed, 2)} ADA</b>,
           ],
         ],
-        note: `El contrato abre un pago por transacción (es una de sus garantías), así que tu wallet te va a pedir ${queue.length} firma${queue.length === 1 ? "" : "s"}, una por empleado. Cada pago empieza ahora y fluye de corrido durante el período: el monto ya contempla los días que trabaja cada uno. El costo de red es aproximado.`,
+        note: t(
+          queue.length === 1
+            ? "El contrato abre un pago por transacción (es una de sus garantías), así que tu wallet te va a pedir 1 firma, una por empleado. Cada pago empieza ahora y fluye de corrido durante el período: el monto ya contempla los días que trabaja cada uno. El costo de red es aproximado."
+            : "El contrato abre un pago por transacción (es una de sus garantías), así que tu wallet te va a pedir {n} firmas, una por empleado. Cada pago empieza ahora y fluye de corrido durante el período: el monto ya contempla los días que trabaja cada uno. El costo de red es aproximado.",
+          { n: queue.length },
+        ),
       });
       if (!ok) return;
       let paid = 0;
       for (const [i, r] of queue.entries()) {
         if (stop.current) break;
-        const label = `${i + 1} de ${queue.length} · ${r.e.name}`;
+        const label = t("{i} de {n} · {name}", {
+          i: i + 1,
+          n: queue.length,
+          name: r.e.name,
+        });
         setState((s) => ({ ...s, [r.e.id]: { kind: "pagando" } }));
         try {
-          step(`${label}: armando`);
+          step(t("{job}: armando", { job: label }));
           const start = Date.now();
           const { built, id } = await session.caudal.createStream({
             recipient: r.e.address,
@@ -1196,17 +1310,19 @@ function PayrollPage({
             start,
             end: start + periodMs(p.period),
           });
-          step(`${label}: firmá en tu wallet`);
+          step(t("{job}: firmá en tu wallet", { job: label }));
           const tx = await signAndSubmit(built);
           onMeta(
             saveStreamMeta(id, {
               worker: r.e.name,
-              concept: `Nómina · ${PERIODS[p.period].label}`,
+              concept: t("Nómina · {period}", {
+                period: periodLabel(p.period, lang),
+              }),
             }),
           );
           if (!book.some((c) => c.address === r.e.address))
             onContacts(saveContact({ name: r.e.name, address: r.e.address }));
-          step(`${label}: esperando confirmación`);
+          step(t("{job}: esperando confirmación", { job: label }));
           await waitForTx(session.provider, tx);
           setState((s) => ({ ...s, [r.e.id]: { kind: "listo", tx } }));
           setP((cur) => {
@@ -1223,16 +1339,27 @@ function PayrollPage({
         } catch (e) {
           setState((s) => ({
             ...s,
-            [r.e.id]: { kind: "error", text: friendlyError(e) },
+            [r.e.id]: { kind: "error", text: friendlyError(e, lang) },
           }));
           if (paid > 0)
-            note("info", `Nómina: ${paid} de ${queue.length} pagos abiertos.`);
+            note(
+              "info",
+              t("Nómina: {paid} de {total} pagos abiertos.", {
+                paid,
+                total: queue.length,
+              }),
+            );
           throw e;
         }
       }
       note(
         "mine",
-        `Pagaste la nómina: ${paid} pago${paid === 1 ? "" : "s"} por ${PERIODS[p.period].label.toLowerCase()}`,
+        t(
+          paid === 1
+            ? "Pagaste la nómina: 1 pago por {period}"
+            : "Pagaste la nómina: {n} pagos por {period}",
+          { n: paid, period: periodShort(p.period, lang) },
+        ),
       );
     });
 
@@ -1243,59 +1370,63 @@ function PayrollPage({
     <div className="payroll stack">
       <section className="card">
         <div className="card-head pr-head">
-          <h2>Empleados ({p.employees.length})</h2>
+          <h2>{t("Empleados ({n})", { n: p.employees.length })}</h2>
           <div className="row">
             <button className="btn-ghost" onClick={() => file.current?.click()}>
-              Importar Excel / CSV
+              {t("Importar Excel / CSV")}
             </button>
             <button
               className="btn-ghost"
               onClick={() => setPaste(paste === null ? "" : null)}
             >
-              Pegar desde Excel
+              {t("Pegar desde Excel")}
             </button>
             <a
               className="btn-ghost btn-a"
               href="/ejemplos/nomina-constructora.xlsx"
               download
-              title="60 empleados ficticios de La Constructora SRL, con direcciones de prueba de preprod"
+              title={t(
+                "60 empleados ficticios de La Constructora SRL, con direcciones de prueba de preprod",
+              )}
             >
-              Excel de ejemplo (60)
+              {t("Excel de ejemplo (60)")}
             </a>
             <button
               className="btn-ghost"
               onClick={() =>
-                downloadText("nomina-plantilla.csv", templateCsv())
+                downloadText("nomina-plantilla.csv", templateCsv(lang))
               }
             >
-              Descargar plantilla
+              {t("Descargar plantilla")}
             </button>
             {p.employees.length > 0 && (
               <button
                 className="btn-ghost"
-                onClick={() => downloadText("nomina.csv", toCsv(p))}
+                onClick={() => downloadText("nomina.csv", toCsv(p, lang))}
               >
-                Exportar
+                {t("Exportar")}
               </button>
             )}
             {p.employees.length > 0 && (
               <button
                 className="btn-ghost"
-                title="Borra la nómina guardada en este navegador"
+                title={t("Borra la nómina guardada en este navegador")}
                 onClick={() => {
                   if (
                     !window.confirm(
-                      "¿Borrar la nómina de este navegador? Se pierden nombres, direcciones, días y asistencia. Los pagos ya abiertos no cambian. Si la querés conservar, exportala antes.",
+                      t(
+                        "¿Borrar la nómina de este navegador? Se pierden nombres, direcciones, días y asistencia. Los pagos ya abiertos no cambian. Si la querés conservar, exportala antes.",
+                      ),
                     )
                   )
                     return;
                   forgetPayroll(session.address);
-                  setP(emptyPayroll());
+                  setP(emptyPayroll(lang));
                   setState({});
                   setMsgs(["Borré la nómina de este navegador."]);
                 }}
               >
-                Borrar
+                {t("Borrar")}
               </button>
             )}
             {demo && p.employees.length === 0 && (
@@ -1305,11 +1436,12 @@ function PayrollPage({
                   update(
                     samplePayroll(
                       book.find((c) => c.name === ROLE_LABEL.worker)?.address,
+                      lang,
                     ),
                   )
                 }
               >
-                Cargar ejemplo: {SAMPLE_SIZE} empleados
+                {t("Cargar ejemplo: {n} empleados", { n: SAMPLE_SIZE })}
               </button>
             )}
             <input
@@ -1327,23 +1459,27 @@ function PayrollPage({
         </div>
         <div className="card-body">
           {p.employees.length > 0 && (
-            <dl className="pr-overview" aria-label="Resumen del equipo">
+            <dl className="pr-overview" aria-label={t("Resumen del equipo")}>
               <div>
-                <dt>Equipo</dt>
+                <dt>{t("Equipo")}</dt>
                 <dd>{overview.team}</dd>
               </div>
               <div>
-                <dt>Con pago activo</dt>
+                <dt>{t("Con pago activo")}</dt>
                 <dd>
                   {overview.withStream} / {overview.team}
                 </dd>
               </div>
               <div>
-                <dt>Sin pago</dt>
+                <dt>{t("Sin pago")}</dt>
                 <dd>{overview.idle}</dd>
               </div>
               <div>
-                <dt>Nómina por {PERIODS[p.period].label.toLowerCase()}</dt>
+                <dt>
+                  {t("Nómina por {period}", {
+                    period: periodShort(p.period, lang),
+                  })}
+                </dt>
                 <dd>{formatAda(overview.periodTotal, 2)} ADA</dd>
               </div>
             </dl>
@@ -1351,13 +1487,18 @@ function PayrollPage({
           {paste !== null && (
             <div className="pr-paste">
               <label>
-                Copiá las celdas en Excel o Google Sheets (con la fila de
-                títulos) y pegalas acá
+                {t(
+                  "Copiá las celdas en Excel o Google Sheets (con la fila de títulos) y pegalas acá",
+                )}
                 <textarea
                   rows={5}
                   value={paste}
                   onChange={(e) => setPaste(e.target.value)}
-                  placeholder={"nombre\tdireccion\tcategoria\tdias\tvalor_dia"}
+                  placeholder={
+                    lang === "en"
+                      ? "name\taddress\tcategory\tdays\tdaily_rate"
+                      : "nombre\tdireccion\tcategoria\tdias\tvalor_dia"
+                  }
                 />
               </label>
               <div className="row">
@@ -1366,39 +1507,38 @@ function PayrollPage({
                   disabled={!paste.trim()}
                   onClick={onPaste}
                 >
-                  Importar lo pegado
+                  {t("Importar lo pegado")}
                 </button>
                 <button className="btn-ghost" onClick={() => setPaste(null)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
               </div>
             </div>
           )}
           <p className="small muted">
-            Subí tu Excel (.xlsx) o un CSV con las columnas nombre, direccion,
-            categoria, dias (por semana) y valor_dia (en ADA; si falta, usa el
-            de la categoría). Las categorías nuevas se crean solas.
+            {t(
+              "Subí tu Excel (.xlsx) o un CSV con las columnas nombre, direccion, categoria, dias (por semana) y valor_dia (en ADA; si falta, usa el de la categoría). Las categorías nuevas se crean solas.",
+            )}
           </p>
           <p className="small pr-privacy">
-            🔒 La nómina (nombres, direcciones, días y asistencia) se guarda
-            solo en este navegador: no va a la cadena ni a ningún servidor. No
-            la uses en una computadora compartida; podés exportarla o borrarla
-            cuando quieras.
+            {t(
+              "🔒 La nómina (nombres, direcciones, días y asistencia) se guarda solo en este navegador: no va a la cadena ni a ningún servidor. No la uses en una computadora compartida; podés exportarla o borrarla cuando quieras.",
+            )}
           </p>
           <div className="pr-join">
             <div>
-              <b>Sumá empleados con un link</b>
+              <b>{t("Sumá empleados con un link")}</b>
               <span className="small muted">
-                Cada empleado abre el link, conecta su wallet y te manda un
-                código firmado. Lo pegás acá: la dirección se carga sola y
-                verificada, sin copiar direcciones a mano.
+                {t(
+                  "Cada empleado abre el link, conecta su wallet y te manda un código firmado. Lo pegás acá: la dirección se carga sola y verificada, sin copiar direcciones a mano.",
+                )}
               </span>
             </div>
             <button
               className="btn-ghost"
               onClick={() => setInviteFor(inviteFor === "*" ? null : "*")}
             >
-              Link general
+              {t("Link general")}
             </button>
           </div>
           {inviteFor === "*" && (
@@ -1409,7 +1549,7 @@ function PayrollPage({
           )}
           <div className="pr-code">
             <input
-              placeholder="Pegá acá el código que te mandó el empleado (CAUDAL1.…)"
+              placeholder={t("Pegá acá el código que te mandó el empleado (CAUDAL1.…)")}
               value={code}
               onChange={(e) => setCode(e.target.value)}
             />
@@ -1418,7 +1558,7 @@ function PayrollPage({
               disabled={!code.trim()}
               onClick={() => void acceptCode()}
             >
-              Cargar código
+              {t("Cargar código")}
             </button>
           </div>
           {msgs.length > 0 && (
@@ -1427,7 +1567,8 @@ function PayrollPage({
                 <p
                   key={i}
                   className={
-                    i === 0 && /^(Import|Listo|Lo agregué|Borré)/.test(m)
+                    i === 0 &&
+                    /^(Import|Listo|Lo agregué|Borré|Imported|Done)/.test(m)
                       ? "hint-ok small"
                       : "hint-err small"
                   }
@@ -1443,11 +1584,11 @@ function PayrollPage({
               <table className="pr-table">
                 <thead>
                   <tr>
-                    <th>Empleado</th>
-                    <th>Categoría</th>
-                    <th>Días/sem.</th>
-                    <th>ADA/día</th>
-                    <th className="num">A pagar</th>
+                    <th>{t("Empleado")}</th>
+                    <th>{t("Categoría")}</th>
+                    <th>{t("Días/sem.")}</th>
+                    <th>{t("ADA/día")}</th>
+                    <th className="num">{t("A pagar")}</th>
                     <th />
                   </tr>
                 </thead>
@@ -1473,7 +1614,10 @@ function PayrollPage({
                                 </code>
                               ) : null}
                               {e.address && isVerified(e.address) ? (
-                                <span className="pr-ok"> ✓ registrado</span>
+                                <span className="pr-ok">
+                                  {" "}
+                                  {t("✓ registrado")}
+                                </span>
                               ) : (
                                 <button
                                   className="pr-invite"
@@ -1484,8 +1628,8 @@ function PayrollPage({
                                   }
                                 >
                                   {e.address
-                                    ? "pedir verificación"
-                                    : "⏳ pendiente · Invitar"}
+                                    ? t("pedir verificación")
+                                    : t("⏳ pendiente · Invitar")}
                                 </button>
                               )}
                               {problem && e.address && (
@@ -1541,7 +1685,10 @@ function PayrollPage({
                             <input
                               className="pr-rate"
                               inputMode="decimal"
-                              value={String(rateOf(p, e)).replace(".", ",")}
+                              value={String(rateOf(p, e)).replace(
+                                ".",
+                                lang === "en" ? "." : ",",
+                              )}
                               onChange={(ev) => {
                                 const v = Number(
                                   ev.target.value.replace(",", "."),
@@ -1559,27 +1706,34 @@ function PayrollPage({
                               {" "}
                               {e.days}×{num(rateOf(p, e), 2)}×{weeks}
                             </span>
-                            {adjustText(p, e) && (
+                            {adjustText(p, e, lang) && (
                               <span
                                 className={`pr-adj small ${adjustOf(p, e).days < 0 ? "neg" : "pos"}`}
                               >
-                                {adjustText(p, e)}
+                                {adjustText(p, e, lang)}
                               </span>
                             )}
                           </td>
                           <td className="pr-state">
                             {st?.kind === "listo" ? (
-                              <span className="hint-ok small">✓ pagado</span>
+                              <span className="hint-ok small">
+                                {t("✓ pagado")}
+                              </span>
                             ) : st?.kind === "pagando" ? (
-                              <span className="small muted">pagando…</span>
+                              <span className="small muted">
+                                {t("pagando…")}
+                              </span>
                             ) : st?.kind === "error" ? (
                               <span className="hint-err small" title={st.text}>
-                                falló
+                                {t("falló")}
                               </span>
                             ) : (
                               <button
                                 className="btn-icon"
-                                title={`Quitar a ${e.name} (${catName(e.categoryId)})`}
+                                title={t("Quitar a {name} ({cat})", {
+                                  name: e.name,
+                                  cat: catName(e.categoryId),
+                                })}
                                 disabled={disabled}
                                 onClick={() =>
                                   update({
@@ -1596,12 +1750,12 @@ function PayrollPage({
                             {active.length > 0 && (
                               <button
                                 className="pr-live"
-                                title="Ver o cancelar su pago en curso"
+                                title={t("Ver o cancelar su pago en curso")}
                                 onClick={() =>
                                   setOpenPay(openPay === e.id ? null : e.id)
                                 }
                               >
-                                ● en curso
+                                {t("● en curso")}
                               </button>
                             )}
                           </td>
@@ -1610,10 +1764,10 @@ function PayrollPage({
                           <tr className="pr-live-row">
                             <td colSpan={6}>
                               <p className="small muted">
-                                Si {e.name} va a faltar varios días, cancelá su
-                                pago en curso: se queda con lo que ya ganó y el
-                                resto vuelve a vos. Después le abrís uno nuevo
-                                cuando vuelva.
+                                {t(
+                                  "Si {name} va a faltar varios días, cancelá su pago en curso: se queda con lo que ya ganó y el resto vuelve a vos. Después le abrís uno nuevo cuando vuelva.",
+                                  { name: e.name },
+                                )}
                               </p>
                               {active}
                             </td>
@@ -1629,12 +1783,12 @@ function PayrollPage({
 
           <div className="pr-add">
             <input
-              placeholder="Nombre"
+              placeholder={t("Nombre")}
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
             <input
-              placeholder="Dirección addr_test1… (o vacío e invitalo)"
+              placeholder={t("Dirección addr_test1… (o vacío e invitalo)")}
               value={draft.address}
               onChange={(e) => setDraft({ ...draft, address: e.target.value })}
             />
@@ -1651,16 +1805,16 @@ function PayrollPage({
             <select
               value={draft.days}
               onChange={(e) => setDraft({ ...draft, days: e.target.value })}
-              title="Días por semana"
+              title={t("Días por semana")}
             >
               {[1, 2, 3, 4, 5, 6, 7].map((d) => (
                 <option key={d} value={d}>
-                  {d} día{d === 1 ? "" : "s"}
+                  {d === 1 ? t("{n} día", { n: d }) : t("{n} días", { n: d })}
                 </option>
               ))}
             </select>
             <button className="btn-outline" onClick={addRow}>
-              + Agregar
+              {t("+ Agregar")}
             </button>
           </div>
 
@@ -1668,16 +1822,15 @@ function PayrollPage({
             <div className="att">
               <div className="att-head">
                 <div>
-                  <b>Asistencia de la semana</b>
+                  <b>{t("Asistencia de la semana")}</b>
                   <span className="small muted">
-                    Tocá un día para marcarlo: ✓ trabajó, F feriado, Ll lluvia,
-                    E enfermedad, A ausente, · no trabaja ese día. El próximo
-                    pago suma o descuenta la diferencia, y la planilla de ese
-                    empleado vuelve a su semana normal.
+                    {t(
+                      "Tocá un día para marcarlo: ✓ trabajó, F feriado, Ll lluvia, E enfermedad, A ausente, · no trabaja ese día. El próximo pago suma o descuenta la diferencia, y la planilla de ese empleado vuelve a su semana normal.",
+                    )}
                   </span>
                 </div>
                 <div className="att-paid">
-                  <span className="small">Se pagan igual:</span>
+                  <span className="small">{t("Se pagan igual:")}</span>
                   {ABSENCES.map((a) => (
                     <label key={a} className="small">
                       <input
@@ -1690,7 +1843,7 @@ function PayrollPage({
                           })
                         }
                       />{" "}
-                      {MARKS[a].label}
+                      {marksFor(lang)[a].label}
                     </label>
                   ))}
                 </div>
@@ -1699,11 +1852,11 @@ function PayrollPage({
                 <table className="att-table">
                   <thead>
                     <tr>
-                      <th>Empleado</th>
-                      {WEEKDAYS.map((d) => (
+                      <th>{t("Empleado")}</th>
+                      {weekdaysFor(lang).map((d) => (
                         <th key={d}>{d}</th>
                       ))}
-                      <th className="num">Ajuste</th>
+                      <th className="num">{t("Ajuste")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1724,11 +1877,11 @@ function PayrollPage({
                                       : " unpaid"
                                     : ""
                                 }`}
-                                title={`${WEEKDAYS[d]}: ${MARKS[m].label}`}
+                                title={`${weekdaysFor(lang)[d]}: ${marksFor(lang)[m].label}`}
                                 disabled={disabled}
                                 onClick={() => markDay(e, d)}
                               >
-                                {MARKS[m].short}
+                                {marksFor(lang)[m].short}
                               </button>
                             </td>
                           ))}
@@ -1739,7 +1892,8 @@ function PayrollPage({
                               <span
                                 className={`pr-adj small ${adj.days < 0 ? "neg" : "pos"}`}
                               >
-                                {adjustText(p, e)} · {adj.days < 0 ? "−" : "+"}
+                                {adjustText(p, e, lang)} ·{" "}
+                                {adj.days < 0 ? "−" : "+"}
                                 {num(Math.abs(adj.days) * rateOf(p, e), 2)} ADA
                               </span>
                             )}
@@ -1758,7 +1912,7 @@ function PayrollPage({
       <div className="pr-side">
         <section className="card">
           <div className="card-head">
-            <h2>Categorías</h2>
+            <h2>{t("Categorías")}</h2>
           </div>
           <div className="card-body">
             {p.categories.map((c) => (
@@ -1777,7 +1931,10 @@ function PayrollPage({
                 <div className="suffix">
                   <input
                     inputMode="decimal"
-                    value={String(c.rate).replace(".", ",")}
+                    value={String(c.rate).replace(
+                      ".",
+                      lang === "en" ? "." : ",",
+                    )}
                     onChange={(e) => {
                       const v = Number(e.target.value.replace(",", "."));
                       if (!Number.isFinite(v) || v < 0) return;
@@ -1789,7 +1946,7 @@ function PayrollPage({
                       });
                     }}
                   />
-                  <span>ADA/día</span>
+                  <span>{t("ADA/día")}</span>
                 </div>
               </div>
             ))}
@@ -1800,23 +1957,23 @@ function PayrollPage({
                   ...p,
                   categories: [
                     ...p.categories,
-                    { id: newId("c"), name: "Nueva categoría", rate: 25 },
+                    { id: newId("c"), name: t("Nueva categoría"), rate: 25 },
                   ],
                 })
               }
             >
-              + Categoría
+              {t("+ Categoría")}
             </button>
           </div>
         </section>
 
         <section className="card">
           <div className="card-head">
-            <h2>Pagar el período</h2>
+            <h2>{t("Pagar el período")}</h2>
           </div>
           <div className="card-body">
             <label>
-              Período
+              {t("Período")}
               <select
                 value={p.period}
                 onChange={(e) =>
@@ -1825,30 +1982,30 @@ function PayrollPage({
               >
                 {(Object.keys(PERIODS) as Period[]).map((k) => (
                   <option key={k} value={k}>
-                    {PERIODS[k].label}
+                    {periodLabel(k, lang)}
                   </option>
                 ))}
               </select>
             </label>
             <div className="summary">
               <div>
-                <span>Empleados a pagar</span>
+                <span>{t("Empleados a pagar")}</span>
                 <b>{payable.length}</b>
               </div>
               <div>
-                <span>Sueldos</span>
+                <span>{t("Sueldos")}</span>
                 <b>{formatAda(totalAmount, 2)} ADA</b>
               </div>
               <div>
-                <span>Comisiones</span>
+                <span>{t("Comisiones")}</span>
                 <b>{formatAda(totalFees, 2)} ADA</b>
               </div>
               <div>
-                <span>Depósitos (vuelven)</span>
+                <span>{t("Depósitos (vuelven)")}</span>
                 <b>{formatAda(totalDeposits, 2)} ADA</b>
               </div>
               <div className="total">
-                <span>Sale de tu billetera ≈</span>
+                <span>{t("Sale de tu billetera ≈")}</span>
                 <b>{formatAda(needed, 2)} ADA</b>
               </div>
             </div>
@@ -1856,20 +2013,24 @@ function PayrollPage({
               <FiatLine lovelace={needed} />
             </div>
             <p className="small muted">
-              Cada pago fluye de corrido durante el período, y el monto ya
-              contempla los días que trabaja cada uno: alguien de 3 días a 20
-              ADA cobra 60 ADA por semana, repartidos en los 7 días. Puede
-              retirar lo ganado cuando quiera.
+              {t(
+                "Cada pago fluye de corrido durante el período, y el monto ya contempla los días que trabaja cada uno: alguien de 3 días a 20 ADA cobra 60 ADA por semana, repartidos en los 7 días. Puede retirar lo ganado cuando quiera.",
+              )}
             </p>
             {short && (
               <p className="small hint-warn">
-                No te alcanza: tenés {formatAda(balance ?? 0n, 2)} ADA y
-                necesitás ≈ {formatAda(needed, 2)}.
+                {t("No te alcanza: tenés {have} ADA y necesitás ≈ {need}.", {
+                  have: formatAda(balance ?? 0n, 2),
+                  need: formatAda(needed, 2),
+                })}
               </p>
             )}
             {done > 0 && (
               <p className="small hint-ok">
-                {done} de {rows.length} ya pagados en esta sesión.
+                {t("{done} de {total} ya pagados en esta sesión.", {
+                  done,
+                  total: rows.length,
+                })}
               </p>
             )}
             <button
@@ -1877,7 +2038,7 @@ function PayrollPage({
               disabled={disabled || payable.length === 0 || short}
               onClick={pay}
             >
-              Pagar nómina ({payable.length}) →
+              {t("Pagar nómina ({n}) →", { n: payable.length })}
             </button>
             {disabled && (
               <button
@@ -1886,11 +2047,13 @@ function PayrollPage({
                   stop.current = true;
                 }}
               >
-                Detener después del pago en curso
+                {t("Detener después del pago en curso")}
               </button>
             )}
             <p className="small muted center">
-              Una firma por empleado: el contrato abre un pago por transacción.
+              {t(
+                "Una firma por empleado: el contrato abre un pago por transacción.",
+              )}
             </p>
           </div>
         </section>
@@ -1898,8 +2061,6 @@ function PayrollPage({
     </div>
   );
 }
-const when = (ms: number) =>
-  new Date(ms).toLocaleString("es-AR", { hour12: false });
 
 /** A render bug shows a way out instead of a blank page. */
 export class ErrorBoundary extends Component<
@@ -1911,52 +2072,61 @@ export class ErrorBoundary extends Component<
     return { error };
   }
   componentDidCatch(error: Error) {
-    appendLog("error", `La pantalla falló: ${error.message}`);
+    appendLog("error", translate("La pantalla falló: {error}", "es", { error: error.message }));
   }
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <main className="setup">
-        <Brand />
-        <section className="panel">
-          <h2>Algo se rompió en la pantalla</h2>
-          <p className="muted">
-            Tus fondos no se tocan: están en el contrato y solo se mueven con tu
-            firma. Recargá la página; el detalle quedó en el log.
-          </p>
-          <pre>{this.state.error.message}</pre>
-          <button className="btn-primary" onClick={() => location.reload()}>
-            Recargar
-          </button>
-        </section>
-      </main>
+      <LangProvider lang={currentLang()}>
+        <main className="setup">
+          <Brand />
+          <section className="panel">
+            <h2>{translate("Algo se rompió en la pantalla", currentLang())}</h2>
+            <p className="muted">
+              {translate(
+                "Tus fondos no se tocan: están en el contrato y solo se mueven con tu firma. Recargá la página; el detalle quedó en el log.",
+                currentLang(),
+              )}
+            </p>
+            <pre>{this.state.error.message}</pre>
+            <button className="btn-primary" onClick={() => location.reload()}>
+              {translate("Recargar", currentLang())}
+            </button>
+          </section>
+        </main>
+      </LangProvider>
     );
   }
 }
 
 function Setup({ missingProvider }: { missingProvider: boolean }) {
+  const { t, lang } = useAppLang();
   // On the published site this is a visitor, not a developer.
   if (import.meta.env.PROD)
     return (
       <div className="enter-wrap">
         <main className="enter">
           <div className="enter-top">
-            <a href="/" className="link">
+            <a href={localizePath("/", lang)} className="link">
               ← Caudal
             </a>
             <NetBadge />
-            <ThemeToggle label="Cambiar entre modo claro y oscuro" />
+            <LangSwitch />
+            <ThemeToggle label={t("Cambiar entre modo claro y oscuro")} />
           </div>
-          <h1>La app se habilita pronto</h1>
+          <h1>{t("La app se habilita pronto")}</h1>
           <p className="lead">
-            Estamos publicando el contrato de Caudal en{" "}
-            {NETWORK === "preprod" ? "Cardano Preprod" : NETWORK}, la red de
-            prueba pública. Apenas esté listo, desde acá vas a poder conectar tu
-            wallet, crear pagos que fluyen por segundo y cobrarlos.
+            {t(
+              "Estamos publicando el contrato de Caudal en {network}, la red de prueba pública. Apenas esté listo, desde acá vas a poder conectar tu wallet, crear pagos que fluyen por segundo y cobrarlos.",
+              { network: NETWORK === "preprod" ? "Cardano Preprod" : NETWORK },
+            )}
           </p>
           <div className="row">
-            <a className="btn-primary btn-a" href="/#como">
-              Ver cómo funciona
+            <a
+              className="btn-primary btn-a"
+              href={localizePath("/#como", lang)}
+            >
+              {t("Ver cómo funciona")}
             </a>
             <a
               className="btn-ghost btn-a"
@@ -1964,7 +2134,7 @@ function Setup({ missingProvider }: { missingProvider: boolean }) {
               target="_blank"
               rel="noreferrer"
             >
-              Ver el código
+              {t("Ver el código")}
             </a>
           </div>
         </main>
@@ -1974,24 +2144,32 @@ function Setup({ missingProvider }: { missingProvider: boolean }) {
     <main className="setup">
       <Brand />
       <section className="panel">
-        <h2>Falta un paso</h2>
+        <h2>{t("Falta un paso")}</h2>
         {missingProvider ? (
           <p>
-            Para <b>{NETWORK}</b> definí <code>VITE_BLOCKFROST_PROJECT_ID</code>{" "}
-            en <code>frontend/.env.local</code> (o en las variables de entorno
-            del proyecto en Vercel) y volvé a desplegar.
+            {t("Para {network} definí ", { network: NETWORK })}
+            <code>VITE_BLOCKFROST_PROJECT_ID</code>
+            {t(" en ")}
+            <code>frontend/.env.local</code>
+            {t(
+              " (o en las variables de entorno del proyecto en Vercel) y volvé a desplegar.",
+            )}
           </p>
         ) : (
           <>
             <p>
-              No encontré <code>deployments/{NETWORK}.json</code>. Lanzá el
-              protocolo una vez desde la terminal y recargá:
+              {t("No encontré ")}
+              <code>deployments/{NETWORK}.json</code>
+              {t(
+                ". Lanzá el protocolo una vez desde la terminal y recargá:",
+              )}
             </p>
             <pre>just -f off-chain/Justfile settings-init</pre>
             {NETWORK === "preprod" && (
               <p className="muted small">
-                En preprod, ese comando escribe deployments/preprod.json: hay
-                que subirlo al repo para que la versión publicada lo incluya.
+                {t(
+                  "En preprod, ese comando escribe deployments/preprod.json: hay que subirlo al repo para que la versión publicada lo incluya.",
+                )}
               </p>
             )}
           </>
@@ -2002,11 +2180,12 @@ function Setup({ missingProvider }: { missingProvider: boolean }) {
 }
 
 function Brand() {
+  const { t, lang } = useAppLang();
   return (
-    <a className="brand" href="/" title="Volver a la portada">
+    <a className="brand" href={localizePath("/", lang)} title={t("Volver a la portada")}>
       <span className="dot" />
       <b>Caudal</b>
-      <span className="muted">El sueldo se suelta segundo a segundo</span>
+      <span className="muted">{t("El sueldo se suelta segundo a segundo")}</span>
     </a>
   );
 }
@@ -2062,6 +2241,7 @@ function Dashboard({
   access: Access;
   onExit: () => void;
 }) {
+  const { t, lang } = useAppLang();
   const deployment = useMemo(() => loadDeployment()!, []);
   const demo = access.kind === "demo";
   const [session, setSession] = useState<Session | null>(null);
@@ -2142,7 +2322,7 @@ function Dashboard({
       p.employees.length > 0 &&
       p.employees.every((e) => e.id.startsWith("s"));
     if (!p || oldSample) {
-      p = samplePayroll(worker);
+      p = samplePayroll(worker, lang);
       savePayroll(boss, p);
     }
     // The demo company and worker have names (only in this browser).
@@ -2166,7 +2346,8 @@ function Dashboard({
         list = saveContact({ name: e.name, address: e.address });
     if (list) setContacts(list);
     setPayrollTick((t) => t + 1);
-  }, [demoBook]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demoBook, lang]);
   const payrollSummary = useMemo(() => {
     if (!session?.address) return null;
     const p = loadPayroll(session.address);
@@ -2176,10 +2357,10 @@ function Dashboard({
     return {
       count: p.employees.length,
       total,
-      period: PERIODS[p.period].label,
+      period: periodShort(p.period, lang),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, payrollTick, page]);
+  }, [session, payrollTick, page, lang]);
 
   const book = useMemo(() => [...contacts, ...demoBook], [contacts, demoBook]);
   const names = useMemo(() => {
@@ -2254,19 +2435,20 @@ function Dashboard({
     document.title =
       unseen > 0
         ? `(${unseen}) Caudal`
-        : "Caudal · pagos que fluyen por segundo";
-  }, [unseen]);
+        : t("Caudal · pagos que fluyen por segundo");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unseen, lang]);
 
   const toggleBrowserAlerts = async () => {
     if (typeof Notification === "undefined") {
-      setError("Este navegador no soporta notificaciones.");
+      setError(t("Este navegador no soporta notificaciones."));
       return;
     }
     if (browserAlerts) return setBrowserAlerts(false);
     const permission = await Notification.requestPermission();
     setBrowserAlerts(permission === "granted");
     if (permission !== "granted")
-      setError("No diste permiso de notificaciones al navegador.");
+      setError(t("No diste permiso de notificaciones al navegador."));
   };
 
   // ---- wallets
@@ -2305,8 +2487,10 @@ function Dashboard({
   );
 
   useEffect(() => {
-    if (demo) connectDemo(role).catch((e) => setError(friendlyError(e)));
-  }, [demo, role, connectDemo]);
+    if (demo)
+      connectDemo(role).catch((e) => setError(friendlyError(e, lang)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demo, role, connectDemo, lang]);
 
   const connectCip30 = async (name: string) => {
     try {
@@ -2321,7 +2505,7 @@ function Dashboard({
         ),
       );
     } catch (e) {
-      setError(friendlyError(e));
+      setError(friendlyError(e, lang));
     }
   };
   useEffect(() => {
@@ -2345,13 +2529,26 @@ function Dashboard({
           if (!before) {
             note(
               "deposit",
-              `Depósito: ${name(s.datum.sender)} abrió un stream de ${formatAda(s.datum.total, 2)} ADA para ${name(s.datum.recipient)}`,
+              t(
+                "Depósito: {sender} abrió un stream de {amount} ADA para {recipient}",
+                {
+                  sender: name(s.datum.sender),
+                  amount: formatAda(s.datum.total, 2),
+                  recipient: name(s.datum.recipient),
+                },
+              ),
               s.utxo.input.txHash,
             );
           } else if (s.datum.withdrawn > before.datum.withdrawn) {
             note(
               "claim",
-              `Retiro: ${name(s.datum.recipient)} cobró ${formatAda(s.datum.withdrawn - before.datum.withdrawn, 2)} ADA`,
+              t("Retiro: {recipient} cobró {amount} ADA", {
+                recipient: name(s.datum.recipient),
+                amount: formatAda(
+                  s.datum.withdrawn - before.datum.withdrawn,
+                  2,
+                ),
+              }),
               s.utxo.input.txHash,
             );
           }
@@ -2362,8 +2559,21 @@ function Dashboard({
             note(
               completed ? "done" : "close",
               completed
-                ? `Stream completado: ${name(s.datum.recipient)} recibió los ${formatAda(s.datum.total, 2)} ADA y el depósito volvió a ${name(s.datum.sender)}`
-                : `Stream cancelado: ${name(s.datum.sender)} cerró el pago a ${name(s.datum.recipient)}; lo ganado fue al trabajador`,
+                ? t(
+                    "Stream completado: {recipient} recibió los {amount} ADA y el depósito volvió a {sender}",
+                    {
+                      recipient: name(s.datum.recipient),
+                      amount: formatAda(s.datum.total, 2),
+                      sender: name(s.datum.sender),
+                    },
+                  )
+                : t(
+                    "Stream cancelado: {sender} cerró el pago a {recipient}; lo ganado fue al trabajador",
+                    {
+                      sender: name(s.datum.sender),
+                      recipient: name(s.datum.recipient),
+                    },
+                  ),
             );
           }
         }
@@ -2376,20 +2586,35 @@ function Dashboard({
           note(
             "gov",
             cfg.paused
-              ? "Protocolo en pausa: no se abren streams nuevos (cobrar y cancelar siguen funcionando)"
-              : "Protocolo reanudado",
+              ? t(
+                  "Protocolo en pausa: no se abren streams nuevos (cobrar y cancelar siguen funcionando)",
+                )
+              : t("Protocolo reanudado"),
           );
         if (pc.feeBps !== cfg.feeBps)
-          note("gov", `Comisión cambiada: ${pc.feeBps} → ${cfg.feeBps} bps`);
+          note(
+            "gov",
+            t("Comisión cambiada: {from} → {to} bps", {
+              from: pc.feeBps,
+              to: cfg.feeBps,
+            }),
+          );
         if (!pc.pending && cfg.pending)
           note(
             "gov",
-            `Cambio anunciado: pausa=${cfg.pending.paused}, fee=${cfg.pending.feeBps} bps, aplicable desde ${new Date(cfg.pending.applyAfter).toLocaleString("es-AR", { hour12: false })}`,
+            t(
+              "Cambio anunciado: pausa={paused}, fee={fee} bps, aplicable desde {when}",
+              {
+                paused: cfg.pending.paused ? t("sí") : t("no"),
+                fee: cfg.pending.feeBps,
+                when: dateTime(cfg.pending.applyAfter),
+              },
+            ),
           );
       }
       prevConfig.current = cfg;
     },
-    [note],
+    [note, t],
   );
 
   const lastSyncError = useRef<string | null>(null);
@@ -2408,7 +2633,7 @@ function Dashboard({
       setLastSync(Date.now());
       lastSyncError.current = null;
     } catch (e) {
-      const msg = friendlyError(e);
+      const msg = friendlyError(e, lang);
       // A dropped connection repeats every 5 s: report it once.
       if (lastSyncError.current !== msg) {
         lastSyncError.current = msg;
@@ -2416,7 +2641,7 @@ function Dashboard({
         appendLog("error", `Lectura de la cadena: ${msg}`);
       }
     }
-  }, [session, provider, detectEvents]);
+  }, [session, provider, detectEvents, lang]);
 
   // ---- history, rebuilt from the chain
   const [history, setHistory] = useState<HistoryEvent[]>([]);
@@ -2441,9 +2666,9 @@ function Dashboard({
       setHistory(await historyReader.refresh());
       setHistoryError(null);
     } catch (e) {
-      setHistoryError(friendlyError(e));
+      setHistoryError(friendlyError(e, lang));
     }
-  }, [historyReader]);
+  }, [historyReader, lang]);
   useEffect(() => {
     refreshHistory();
     const id = setInterval(refreshHistory, 12_000);
@@ -2472,7 +2697,7 @@ function Dashboard({
     try {
       await fn((text) => setBusy(`${label} · ${text}`));
     } catch (e) {
-      const msg = `${label}: ${friendlyError(e)}`;
+      const msg = `${label}: ${friendlyError(e, lang)}`;
       setError(msg);
       appendLog(
         "error",
@@ -2487,13 +2712,18 @@ function Dashboard({
   };
 
   const faucet = () =>
-    run("Fondeando", async (step) => {
+    run(t("Fondeando"), async (step) => {
       if (!session) return;
-      step("pidiendo ADA de prueba al faucet");
+      step(t("pidiendo ADA de prueba al faucet"));
       await (
         provider as { addressTopup(a: string, n: string): Promise<void> }
       ).addressTopup(session.address, "10000");
-      note("info", `+10.000 ADA de prueba para ${nameOf(session.address)}`);
+      note(
+        "info",
+        t("+10.000 ADA de prueba para {name}", {
+          name: nameOf(session.address),
+        }),
+      );
     });
 
   const pkh = session?.pkh ?? "";
@@ -2522,7 +2752,14 @@ function Dashboard({
     let payAvailable = 0n;
     let payDeposits = 0n;
     for (const s of streams) {
-      const a = accrued(s.datum.total, s.datum.start, s.datum.end, now);
+      const a = accruedPaused(
+        s.datum.total,
+        s.datum.start,
+        s.datum.end,
+        s.datum.pausedTotal,
+        s.datum.pausedSince,
+        now,
+      );
       const avail = a - s.datum.withdrawn;
       available += avail;
       if (paymentKeyHash(s.datum.recipient) === pkh) {
@@ -2620,19 +2857,33 @@ function Dashboard({
   const claimable = streams.filter(
     (st) =>
       paymentKeyHash(st.datum.recipient) === pkh &&
-      accrued(st.datum.total, st.datum.start, st.datum.end, Date.now()) >
+      accruedPaused(
+        st.datum.total,
+        st.datum.start,
+        st.datum.end,
+        st.datum.pausedTotal,
+        st.datum.pausedSince,
+        Date.now(),
+      ) >
         st.datum.withdrawn,
   );
   const claimAll = () =>
-    run("Cobrando todo", async (step) => {
+    run(t("Cobrando todo"), async (step) => {
       if (!session) return;
       let total = 0n;
       for (const [i, st] of claimable.entries()) {
-        step(`stream ${i + 1} de ${claimable.length}: armando y firmando`);
+        step(
+          t("stream {i} de {n}: armando y firmando", {
+            i: i + 1,
+            n: claimable.length,
+          }),
+        );
         const { built, amount } = await session.caudal.claim(st);
         const ok = await reviewTx({
-          title: `Cobro ${i + 1} de ${claimable.length}`,
-          confirm: `Firmar y cobrar ${formatAda(amount, 2)} ADA`,
+          title: t("Cobro {i} de {n}", { i: i + 1, n: claimable.length }),
+          confirm: t("Firmar y cobrar {amount}", {
+            amount: `${formatAda(amount, 2)} ADA`,
+          }),
           fee: feeOf(built),
           rows: [
             ["De", meta[st.id]?.company ?? nameOf(st.datum.sender)],
@@ -2642,25 +2893,38 @@ function Dashboard({
             ],
             ["Ya cobrado antes", `${formatAda(st.datum.withdrawn, 2)} ADA`],
           ],
-          note: "Cada pago es una transacción aparte: tu wallet pide una firma por cada uno.",
+          note: t(
+            "Cada pago es una transacción aparte: tu wallet pide una firma por cada uno.",
+          ),
         });
         if (!ok) continue;
         if (amount + st.datum.withdrawn === st.datum.total)
           closedByMe.add(st.id);
         const tx = await signAndSubmit(built);
-        step(`stream ${i + 1} de ${claimable.length}: esperando confirmación`);
+        step(
+          t("stream {i} de {n}: esperando confirmación", {
+            i: i + 1,
+            n: claimable.length,
+          }),
+        );
         await waitForTx(session.provider, tx);
         total += amount;
         note(
           "mine",
-          `Cobraste ${formatAda(amount, 2)} ADA de ${meta[st.id]?.company ?? nameOf(st.datum.sender)}`,
+          t("Cobraste {amount} de {company}", {
+            amount: `${formatAda(amount, 2)} ADA`,
+            company: meta[st.id]?.company ?? nameOf(st.datum.sender),
+          }),
           tx,
         );
       }
       if (claimable.length > 1)
         note(
           "info",
-          `Total cobrado: ${formatAda(total, 2)} ADA de ${claimable.length} streams`,
+          t("Total cobrado: {amount} ADA de {n} streams", {
+            amount: formatAda(total, 2),
+            n: claimable.length,
+          }),
         );
     });
 
@@ -2682,10 +2946,10 @@ function Dashboard({
 
   const streamsTitle =
     view === "worker"
-      ? "Te pagan"
+      ? t("Te pagan")
       : view === "employer"
-        ? "Tu nómina"
-        : "Todos los streams";
+        ? t("Tu nómina")
+        : t("Todos los streams");
 
   const syncedAgo = lastSync
     ? Math.max(0, Math.round((now - lastSync) / 1000))
@@ -2700,30 +2964,30 @@ function Dashboard({
   );
   const roleName =
     view === "employer"
-      ? "Empresa"
+      ? t("Empresa")
       : view === "worker"
-        ? "Trabajador"
-        : "Admin";
+        ? t("Trabajador")
+        : t("Admin");
   const hello = profile.name || roleName;
   const helloSub =
     view === "employer"
-      ? "Administrá los pagos que fluyen en tiempo real."
+      ? t("Administrá los pagos que fluyen en tiempo real.")
       : view === "worker"
-        ? "Mirá lo que ganás segundo a segundo y cobralo cuando quieras."
-        : "Estado del protocolo y de todos los pagos en curso.";
+        ? t("Mirá lo que ganás segundo a segundo y cobralo cuando quieras.")
+        : t("Estado del protocolo y de todos los pagos en curso.");
   const nav: { id: Page; label: string; icon: IconName }[] = [
-    { id: "resumen", label: "Resumen", icon: "home" },
-    { id: "pagos", label: "Pagos", icon: "play" },
+    { id: "resumen", label: t("Resumen"), icon: "home" },
+    { id: "pagos", label: t("Pagos"), icon: "play" },
     ...(view === "employer"
       ? [
           {
             id: "nomina" as Page,
-            label: "Nómina",
+            label: t("Nómina"),
             icon: "cal" as IconName,
           },
           {
             id: "personas" as Page,
-            label: "Trabajadores",
+            label: t("Trabajadores"),
             icon: "users" as IconName,
           },
         ]
@@ -2731,23 +2995,23 @@ function Dashboard({
         ? [
             {
               id: "personas" as Page,
-              label: "Identidad",
+              label: t("Identidad"),
               icon: "user" as IconName,
             },
           ]
         : []),
-    { id: "historial", label: "Historial", icon: "clock" },
+    { id: "historial", label: t("Historial"), icon: "clock" },
   ];
   const modes: { id: DemoRole; label: string }[] = demo
     ? [
-        { id: "employer", label: "Empresa" },
-        { id: "worker", label: "Trabajador" },
-        { id: "admin", label: "Admin" },
+        { id: "employer", label: t("Empresa") },
+        { id: "worker", label: t("Trabajador") },
+        { id: "admin", label: t("Admin") },
       ]
     : [
-        { id: "employer", label: "Pagar" },
-        { id: "worker", label: "Cobrar" },
-        ...(canAdmin ? [{ id: "admin" as DemoRole, label: "Admin" }] : []),
+        { id: "employer", label: t("Pagar") },
+        { id: "worker", label: t("Cobrar") },
+        ...(canAdmin ? [{ id: "admin" as DemoRole, label: t("Admin") }] : []),
       ];
   const pickMode = (r: DemoRole) => {
     if (demo) setRole(r);
@@ -2782,9 +3046,9 @@ function Dashboard({
   };
 
   const ROLE_INFO: Record<DemoRole, { sub: string }> = {
-    employer: { sub: "paga los sueldos" },
-    worker: { sub: "recibe y cobra" },
-    admin: { sub: "gobierna el protocolo" },
+    employer: { sub: t("paga los sueldos") },
+    worker: { sub: t("recibe y cobra") },
+    admin: { sub: t("gobierna el protocolo") },
   };
   const addrOf = (r: DemoRole) =>
     demoBook.find((c) => c.name === ROLE_LABEL[r])?.address;
@@ -2793,26 +3057,29 @@ function Dashboard({
     visible.length === 0 ? (
       <div className="empty">
         {finished.length > 0 ? (
-          <p>No hay pagos en curso ahora. Los terminados están en «Pagos».</p>
+          <p>{t("No hay pagos en curso ahora. Los terminados están en «Pagos».")}</p>
         ) : view === "worker" ? (
           <>
-            <p>Todavía nadie te paga con esta billetera.</p>
+            <p>{t("Todavía nadie te paga con esta billetera.")}</p>
             <p className="muted small">
-              Cuando una empresa abra un pago a tu dirección, vas a ver acá el
-              saldo subir cada segundo.
+              {t(
+                "Cuando una empresa abra un pago a tu dirección, vas a ver acá el saldo subir cada segundo.",
+              )}
             </p>
           </>
         ) : view === "employer" ? (
           <>
-            <p>Todavía no abriste pagos.</p>
+            <p>{t("Todavía no abriste pagos.")}</p>
             <p className="muted small">
               {balance === 0n && NETWORK === "devnet"
-                ? "Tocá «+ Fondear» arriba y después usá «Crear pago»."
-                : "Usá «Crear pago»: elegí un trabajador, un monto y una duración."}
+                ? t("Tocá «+ Fondear» arriba y después usá «Crear pago».")
+                : t(
+                    "Usá «Crear pago»: elegí un trabajador, un monto y una duración.",
+                  )}
             </p>
           </>
         ) : (
-          <p>No hay pagos en curso en el protocolo.</p>
+          <p>{t("No hay pagos en curso en el protocolo.")}</p>
         )}
       </div>
     ) : null;
@@ -2838,7 +3105,7 @@ function Dashboard({
     finished.length > 0 ? (
       <section className="card">
         <div className="card-head">
-          <h2>Terminados ({finished.length})</h2>
+          <h2>{t("Terminados ({n})", { n: finished.length })}</h2>
         </div>
         <div className="finished">
           {finished.map((e) => {
@@ -2849,7 +3116,9 @@ function Dashboard({
                 <span
                   className={`pill ${e.kind === "complete" ? "pill-activo" : "pill-programado"}`}
                 >
-                  {e.kind === "complete" ? "✓ completado" : "⏹ cancelado"}
+                  {e.kind === "complete"
+                    ? t("✓ completado")
+                    : t("⏹ cancelado")}
                 </span>
                 <span className="finished-who">
                   <b>
@@ -2864,12 +3133,12 @@ function Dashboard({
                 <span className="muted small">
                   {c ? `${formatAda(c.total, 2)} ADA` : ""}
                   {e.kind === "cancel" && view !== "worker" && e.refund > 0n
-                    ? ` · volvieron ${formatAda(e.refund, 2)}`
+                    ? t(" · volvieron {amount}", {
+                        amount: formatAda(e.refund, 2),
+                      })
                     : ""}
                 </span>
-                <span className="muted small">
-                  {new Date(e.time).toLocaleString("es-AR", { hour12: false })}
-                </span>
+                <span className="muted small">{dateTime(e.time)}</span>
               </div>
             );
           })}
@@ -2901,8 +3170,10 @@ function Dashboard({
           <div className="card-body">
             <p className="muted">
               {demo && role === "admin"
-                ? "No pude leer la clave del admin del devnet. Abrí la app con «npm run dev» (el servidor de desarrollo la lee de off-chain/.env.local) y con el devnet levantado. Mientras tanto ves todo en modo lectura."
-                : "Esperando que apruebes la conexión en tu wallet…"}
+                ? t(
+                    "No pude leer la clave del admin del devnet. Abrí la app con «npm run dev» (el servidor de desarrollo la lee de off-chain/.env.local) y con el devnet levantado. Mientras tanto ves todo en modo lectura.",
+                  )
+                : t("Esperando que apruebes la conexión en tu wallet…")}
             </p>
           </div>
         </section>
@@ -2934,10 +3205,10 @@ function Dashboard({
             <span className="icon-badge">
               <Icon name="coins" />
             </span>
-            <h2>Cobrar</h2>
+            <h2>{t("Cobrar")}</h2>
           </div>
           <div className="card-body">
-            <small className="muted">Disponible ahora</small>
+            <small className="muted">{t("Disponible ahora")}</small>
             <div className="hero-amount">
               {formatAda(m.availableMine, 6)} <span>ADA</span>
             </div>
@@ -2946,20 +3217,23 @@ function Dashboard({
             </div>
             <small className="muted">
               {m.mineCount === 0
-                ? "Todavía nadie te paga con esta billetera."
-                : `Te llegan ${num((m.minePerMs * 3_600_000) / 1e6, 4)} ADA/h de ${m.mineCount} pagos`}
+                ? t("Todavía nadie te paga con esta billetera.")
+                : t("Te llegan {rate} ADA/h de {n} pagos", {
+                    rate: num((m.minePerMs * 3_600_000) / 1e6, 4),
+                    n: m.mineCount,
+                  })}
             </small>
             <dl className="feebox">
               <div>
-                <dt>Ya cobraste</dt>
+                <dt>{t("Ya cobraste")}</dt>
                 <dd>{formatAda(m.mineClaimed, 2)} ADA</dd>
               </div>
               <div>
-                <dt>Todavía no devengado</dt>
+                <dt>{t("Todavía no devengado")}</dt>
                 <dd>{formatAda(m.mineCommitted - m.mineFlowed, 2)} ADA</dd>
               </div>
               <div>
-                <dt>Total comprometido</dt>
+                <dt>{t("Total comprometido")}</dt>
                 <dd>{formatAda(m.mineCommitted, 2)} ADA</dd>
               </div>
             </dl>
@@ -2969,17 +3243,22 @@ function Dashboard({
               onClick={claimAll}
             >
               {claimable.length > 1
-                ? `Cobrar todo (${claimable.length} pagos) →`
-                : `Cobrar ${formatAda(m.availableMine, 2)} ADA →`}
+                ? t("Cobrar todo ({n} pagos) →", { n: claimable.length })
+                : t("Cobrar {amount} ADA →", {
+                    amount: formatAda(m.availableMine, 2),
+                  })}
             </button>
             <p className="small muted center">
-              El contrato paga todo lo disponible hasta ese momento. Antes de
-              firmar ves el detalle.
+              {t(
+                "El contrato paga todo lo disponible hasta ese momento. Antes de firmar ves el detalle.",
+              )}
             </p>
             {balance === 0n && (
               <p className="small hint-warn">
-                Necesitás unos pocos ADA para el costo de red al cobrar
-                {NETWORK === "devnet" ? ": tocá «+ Fondear» arriba." : "."}
+                {t(
+                  "Necesitás unos pocos ADA para el costo de red al cobrar",
+                )}
+                {NETWORK === "devnet" ? t(": tocá «+ Fondear» arriba.") : "."}
               </p>
             )}
           </div>
@@ -2999,27 +3278,29 @@ function Dashboard({
   );
 
   const titles: Record<Page, [string, string]> = {
-    resumen: [`Hola, ${hello}`, helloSub],
-    pagos: ["Pagos", "Los pagos en curso y los que ya terminaron."],
+    resumen: [t("Hola, {name}", { name: hello }), helloSub],
+    pagos: [t("Pagos"), t("Los pagos en curso y los que ya terminaron.")],
     nomina: [
-      "Nómina de empleados",
-      "Cargá a todo el equipo, con sus días y su valor por día, y pagá el período entero.",
+      t("Nómina de empleados"),
+      t(
+        "Cargá a todo el equipo, con sus días y su valor por día, y pagá el período entero.",
+      ),
     ],
     personas:
       view === "employer"
         ? [
-            "Trabajadores",
-            "Tu agenda: a quién le pagás y si certificó su billetera.",
+            t("Trabajadores"),
+            t("Tu agenda: a quién le pagás y si certificó su billetera."),
           ]
         : [
-            "Tu identidad",
-            "Demostrá con una firma que controlás esta billetera.",
+            t("Tu identidad"),
+            t("Demostrá con una firma que controlás esta billetera."),
           ],
     historial: [
-      "Historial",
-      "Todo sale de la cadena: depósitos, cobros, cancelaciones.",
+      t("Historial"),
+      t("Todo sale de la cadena: depósitos, cobros, cancelaciones."),
     ],
-    ayuda: ["Ayuda", "Cómo funciona Caudal y qué estás viendo."],
+    ayuda: [t("Ayuda"), t("Cómo funciona Caudal y qué estás viendo.")],
   };
 
   return (
@@ -3028,11 +3309,17 @@ function Dashboard({
 
       {/* ------------------------------------------------------------ sidebar */}
       <aside className="sidenav">
-        <a className="logo" href="/" title="Volver a la portada">
+        <a
+          className="logo"
+          href={localizePath("/", lang)}
+          title={t("Volver a la portada")}
+        >
           <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
         </a>
         <div className="mode">
-          <small>{demo ? "Billeteras de la demo" : "Qué querés hacer"}</small>
+          <small>
+            {demo ? t("Billeteras de la demo") : t("Qué querés hacer")}
+          </small>
           {demo ? (
             <div className="roles">
               {modes.map((x) => {
@@ -3055,13 +3342,16 @@ function Dashboard({
                         {a ? ` · ${shortAddr(a)}` : ""}
                       </small>
                     </span>
-                    {view === x.id && <span className="role-on">en uso</span>}
+                    {view === x.id && (
+                      <span className="role-on">{t("en uso")}</span>
+                    )}
                   </button>
                 );
               })}
               <p className="roles-note">
-                Cada una es una billetera distinta. Tocá otra para cambiar de
-                persona.
+                {t(
+                  "Cada una es una billetera distinta. Tocá otra para cambiar de persona.",
+                )}
               </p>
             </div>
           ) : (
@@ -3087,7 +3377,10 @@ function Dashboard({
             >
               <Icon name={n.icon} /> {n.label}
               {n.id === "historial" && logErrors > 0 && (
-                <span className="badge-err" title="Errores en esta visita">
+                <span
+                  className="badge-err"
+                  title={t("Errores en esta visita")}
+                >
                   {logErrors}
                 </span>
               )}
@@ -3099,7 +3392,7 @@ function Dashboard({
             className={page === "ayuda" ? "on" : ""}
             onClick={() => setPage("ayuda")}
           >
-            <Icon name="help" /> Ayuda
+            <Icon name="help" /> {t("Ayuda")}
           </button>
         </nav>
       </aside>
@@ -3109,55 +3402,59 @@ function Dashboard({
         <header className="top">
           <span
             className={`netpill net-${SIM ? "demo" : NETWORK}`}
-            title="Las direcciones y los montos en Cardano son públicos"
+            title={t("Las direcciones y los montos en Cardano son públicos")}
           >
             <i />{" "}
             {SIM ? (
               <>
-                <b>DEMO</b> · simulación local, no publica transacciones
+                <b>DEMO</b>
+                {t(" · simulación local, no publica transacciones")}
               </>
             ) : (
               <>
-                Red de prueba · <b>{NET_LABEL}</b>
+                {t("Red de prueba · ")}
+                <b>{NET_LABEL}</b>
               </>
             )}
           </span>
           {config && !SIM && (
             <span className={`chip ${config.paused ? "chip-danger" : ""}`}>
-              {config.paused ? "Protocolo en pausa" : "Protocolo activo"}
+              {config.paused ? t("Protocolo en pausa") : t("Protocolo activo")}
             </span>
           )}
           {config && SIM && config.paused && (
-            <span className="chip chip-danger">Demo en pausa</span>
+            <span className="chip chip-danger">{t("Demo en pausa")}</span>
           )}
           <span
             className="chip"
             title={
               SIM
-                ? "Se lee del registro simulado de tu navegador cada 5 segundos"
-                : "Se consulta la cadena cada 5 segundos"
+                ? t("Se lee del registro simulado de tu navegador cada 5 segundos")
+                : t("Se consulta la cadena cada 5 segundos")
             }
           >
             <span
               className={`dot ${syncedAgo !== null && syncedAgo < 12 ? "dot-live" : "dot-warn"}`}
             />
             {syncedAgo === null
-              ? "conectando…"
+              ? t("conectando…")
               : SIM
-                ? `simulación · hace ${syncedAgo} s`
-                : `en vivo · hace ${syncedAgo} s`}
+                ? t("simulación · hace {s} s", { s: syncedAgo })
+                : t("en vivo · hace {s} s", { s: syncedAgo })}
           </span>
           <div className="top-right">
-            {!SIM && <span className="built-on">Construido en Cardano</span>}
+            {!SIM && (
+              <span className="built-on">{t("Construido en Cardano")}</span>
+            )}
 
             {session && NETWORK === "devnet" && (
               <button
                 className={balance === 0n ? "btn-primary pulse" : "btn-outline"}
                 disabled={!!busy}
                 onClick={faucet}
-                title="Faucet del devnet: 10.000 ADA de prueba"
+                title={t("Faucet del devnet: 10.000 ADA de prueba")}
               >
-                + Fondear
+                {t("+ Fondear")}
               </button>
             )}
             {session && (
@@ -3169,7 +3466,8 @@ function Dashboard({
                 </b>
               </div>
             )}
-            <ThemeToggle label="Cambiar entre modo claro y oscuro" />
+            <LangSwitch />
+            <ThemeToggle label={t("Cambiar entre modo claro y oscuro")} />
             <UserMenu
               initial={hello[0].toUpperCase()}
               color={profile.color}
@@ -3208,17 +3506,20 @@ function Dashboard({
               <p>{titles[page][1]}</p>
               {demo && (
                 <p className="using">
-                  Estás usando la billetera{" "}
-                  <b>{modes.find((x) => x.id === view)?.label}</b>
-                  {addrOf(view) ? ` (${shortAddr(addrOf(view)!)})` : ""}. Para
-                  ver el otro lado, cambiá de billetera en la barra lateral.
+                  {t(
+                    "Estás usando la billetera {role}{addr}. Para ver el otro lado, cambiá de billetera en la barra lateral.",
+                    {
+                      role: modes.find((x) => x.id === view)?.label ?? "",
+                      addr: addrOf(view) ? ` (${shortAddr(addrOf(view)!)})` : "",
+                    },
+                  )}
                 </p>
               )}
             </div>
             {view === "employer" &&
               (page === "resumen" || page === "pagos") && (
                 <button className="btn-primary cta-create" onClick={goCreate}>
-                  + Crear pago
+                  {t("+ Crear pago")}
                 </button>
               )}
           </div>
@@ -3231,22 +3532,22 @@ function Dashboard({
                     <Stat
                       icon="coins"
                       accent
-                      label="Disponible para cobrar"
+                      label={t("Disponible para cobrar")}
                       value={`${formatAda(m.availableMine, 2)} ADA`}
                     />
                     <Stat
                       icon="arrow"
-                      label="Ya cobrado"
+                      label={t("Ya cobrado")}
                       value={`${formatAda(acct.received, 2)} ADA`}
                     />
                     <Stat
                       icon="lock"
-                      label="Todavía no devengado"
+                      label={t("Todavía no devengado")}
                       value={`${formatAda(m.mineCommitted - m.mineFlowed, 2)} ADA`}
                     />
                     <Stat
                       icon="play"
-                      label="Te llega"
+                      label={t("Te llega")}
                       value={`${num((m.minePerMs * 3_600_000) / 1e6, 2)} ADA/h`}
                     />
                   </>
@@ -3254,23 +3555,23 @@ function Dashboard({
                   <>
                     <Stat
                       icon="lock"
-                      label="Bloqueado en contratos"
+                      label={t("Bloqueado en contratos")}
                       value={`${formatAda(m.payLocked, 2)} ADA`}
                     />
                     <Stat
                       icon="coins"
                       accent
-                      label="Disponible para trabajadores"
+                      label={t("Disponible para trabajadores")}
                       value={`${formatAda(m.payAvailable, 2)} ADA`}
                     />
                     <Stat
                       icon="arrow"
-                      label="Pagado"
+                      label={t("Pagado")}
                       value={`${formatAda(acct.paidToWorkers, 2)} ADA`}
                     />
                     <Stat
                       icon="play"
-                      label="Pagos activos"
+                      label={t("Pagos activos")}
                       value={String(m.payCount)}
                     />
                   </>
@@ -3278,23 +3579,23 @@ function Dashboard({
                   <>
                     <Stat
                       icon="lock"
-                      label="Bloqueado en el contrato"
+                      label={t("Bloqueado en el contrato")}
                       value={`${formatAda(m.locked, 2)} ADA`}
                     />
                     <Stat
                       icon="coins"
                       accent
-                      label="Fluyendo ahora"
+                      label={t("Fluyendo ahora")}
                       value={`${num((m.perMs * 3_600_000) / 1e6, 2)} ADA/h`}
                     />
                     <Stat
                       icon="arrow"
-                      label="Comisiones cobradas"
+                      label={t("Comisiones cobradas")}
                       value={`${formatAda(acct.feesPaid, 2)} ADA`}
                     />
                     <Stat
                       icon="play"
-                      label="Pagos activos"
+                      label={t("Pagos activos")}
                       value={String(streams.length)}
                     />
                   </>
@@ -3305,17 +3606,17 @@ function Dashboard({
                 <DistributionBar
                   segments={[
                     {
-                      label: "Bloqueado",
+                      label: t("Bloqueado"),
                       value: m.payLocked,
                       color: "var(--accent)",
                     },
                     {
-                      label: "Disponible",
+                      label: t("Disponible"),
                       value: m.payAvailable,
                       color: "var(--money)",
                     },
                     {
-                      label: "Pagado",
+                      label: t("Pagado"),
                       value: acct.paidToWorkers,
                       color: "var(--faint)",
                     },
@@ -3328,13 +3629,28 @@ function Dashboard({
                   <div>
                     <b>
                       {payrollSummary && payrollSummary.count > 0
-                        ? `Nómina: ${payrollSummary.count} empleado${payrollSummary.count === 1 ? "" : "s"}`
-                        : "Nómina de empleados"}
+                        ? t(
+                            payrollSummary.count === 1
+                              ? "Nómina: 1 empleado"
+                              : "Nómina: {n} empleados",
+                            { n: payrollSummary.count },
+                          )
+                        : t("Nómina de empleados")}
                     </b>
                     <span className="small muted">
                       {payrollSummary && payrollSummary.count > 0
-                        ? `${formatAda(payrollSummary.total, 2)} ADA de sueldos por ${payrollSummary.period.toLowerCase()}. Pagás a todo el equipo desde una sola pantalla.`
-                        : "Cargá a tu equipo desde un Excel o invitalos con un link, y pagá el período entero."}
+                        ? t(
+                            "{amount} ADA de sueldos por {period}. Pagás a todo el equipo desde una sola pantalla.",
+                            {
+                              amount: formatAda(payrollSummary.total, 2),
+                              period: t(
+                                payrollSummary.period.toLowerCase(),
+                              ),
+                            },
+                          )
+                        : t(
+                            "Cargá a tu equipo desde un Excel o invitalos con un link, y pagá el período entero.",
+                          )}
                     </span>
                   </div>
                   <button
@@ -3342,8 +3658,8 @@ function Dashboard({
                     onClick={() => setPage("nomina")}
                   >
                     {payrollSummary && payrollSummary.count > 0
-                      ? "Pagar la nómina →"
-                      : "Armar la nómina →"}
+                      ? t("Pagar la nómina →")
+                      : t("Armar la nómina →")}
                   </button>
                 </section>
               )}
@@ -3354,10 +3670,10 @@ function Dashboard({
                     <div className="card-head">
                       <h2>
                         {view === "worker"
-                          ? "Te están pagando"
+                          ? t("Te están pagando")
                           : view === "employer"
-                            ? "Pagos en curso"
-                            : "Todos los pagos en curso"}
+                            ? t("Pagos en curso")
+                            : t("Todos los pagos en curso")}
                       </h2>
                       <span className="muted small">{visible.length}</span>
                     </div>
@@ -3370,12 +3686,14 @@ function Dashboard({
                     <Icon name="shield" size={34} />
                     <div>
                       <b>
-                        Las reglas del pago las verifica el contrato de Cardano.
+                        {t(
+                          "Las reglas del pago las verifica el contrato de Cardano.",
+                        )}
                       </b>
                       <span>
-                        El monto se bloquea en el contrato y se libera de forma
-                        continua según lo acordado. Las direcciones y los montos
-                        son públicos en la cadena.
+                        {t(
+                          "El monto se bloquea en el contrato y se libera de forma continua según lo acordado. Las direcciones y los montos son públicos en la cadena.",
+                        )}
                       </span>
                     </div>
                   </div>
@@ -3398,7 +3716,7 @@ function Dashboard({
             <div className="stack">
               <section className="card">
                 <div className="card-head">
-                  <h2>En curso ({visible.length})</h2>
+                  <h2>{t("En curso ({n})", { n: visible.length })}</h2>
                 </div>
                 <div className="pays">
                   {emptyBlock}
@@ -3416,7 +3734,7 @@ function Dashboard({
               balance={balance}
               book={book}
               demo={SIM}
-              company={profile.name || "Tu empresa"}
+              company={profile.name || t("Tu empresa")}
               isVerified={isVerified}
               onProof={() => setProofs(loadProofs())}
               disabled={!!busy}
@@ -4648,8 +4966,8 @@ function CreateStream({
           ["Dirección completa", fullAddr(resolved)],
           ["Activo", assetUnit],
           ["Monto que fluye", `${formatAda(total, 2)} ${assetUnit}`],
-          ["Empieza", when(start)],
-          ["Termina", when(start + durationMs)],
+          ["Empieza", dateTime(start)],
+          ["Termina", dateTime(start + durationMs)],
           ["Ritmo", `${num(perHour, 4)} ${assetUnit} por hora`],
           [
             `Comisión del protocolo (${pct(config.feeBps)}${isAda ? ", mín. 1 ADA" : ""})`,
@@ -4963,7 +5281,14 @@ function StreamCard({
   note: Noter;
 }) {
   const d = stream.datum;
-  const flowed = accrued(d.total, d.start, d.end, now);
+  const flowed = accruedPaused(
+    d.total,
+    d.start,
+    d.end,
+    d.pausedTotal,
+    d.pausedSince,
+    now,
+  );
   const available = flowed - d.withdrawn;
   const pct = Number((flowed * 10_000n) / d.total) / 100;
   const claimedPct = Number((d.withdrawn * 10_000n) / d.total) / 100;
@@ -4971,8 +5296,18 @@ function StreamCard({
   const pkh = session?.pkh ?? "";
   const isRecipient = !!pkh && paymentKeyHash(d.recipient) === pkh;
   const isSender = !!pkh && paymentKeyHash(d.sender) === pkh;
-  const done = now >= d.end;
-  const status = done ? "terminado" : now < d.start ? "programado" : "activo";
+  const isPaused = d.pausedSince > 0;
+  const pausedMs =
+    d.pausedTotal + (isPaused ? Math.max(0, now - d.pausedSince) : 0);
+  const effectiveEnd = d.end + pausedMs;
+  const done = flowed >= d.total;
+  const status = done
+    ? "terminado"
+    : now < d.start
+      ? "programado"
+      : isPaused
+        ? "en pausa"
+        : "activo";
   const perHour = (Number(d.total) / 1e6 / (d.end - d.start)) * 3_600_000;
   const [open, setOpen] = useState(false);
 
@@ -5063,6 +5398,70 @@ function StreamCard({
       );
     });
 
+  const pause = () =>
+    run("Pausando", async (step) => {
+      if (!session) return;
+      step("armando la transacción");
+      const built = await session.caudal.pause(stream);
+      step("revisá la operación");
+      const ok = await reviewTx({
+        title: "Revisá la pausa",
+        confirm: "Firmar y pausar",
+        fee: feeOf(built),
+        rows: [
+          ["Trabajador", meta?.worker ?? nameOf(d.recipient)],
+          ["Disponible ahora", `${formatAda(available, 2)} ${unitLabel(d)}`],
+          [
+            "Al reanudar",
+            "el reloj sigue desde donde quedó; el pago termina más tarde",
+          ],
+        ],
+        note: "El trabajador conserva todo lo devengado y puede cobrarlo mientras está en pausa. Solo se frena el tiempo que falta fluir.",
+      });
+      if (!ok) return;
+      step("firmando en tu wallet");
+      const tx = await signAndSubmit(built);
+      step("esperando confirmación en la cadena");
+      await waitForTx(session.provider, tx);
+      note(
+        "mine",
+        `Pausaste el pago a ${meta?.worker ?? nameOf(d.recipient)}: el reloj quedó congelado`,
+        tx,
+      );
+    });
+
+  const resume = () =>
+    run("Reanudando", async (step) => {
+      if (!session) return;
+      step("armando la transacción");
+      const built = await session.caudal.resume(stream);
+      step("revisá la operación");
+      const ok = await reviewTx({
+        title: "Revisá la reanudación",
+        confirm: "Firmar y reanudar",
+        fee: feeOf(built),
+        rows: [
+          ["Trabajador", meta?.worker ?? nameOf(d.recipient)],
+          ["Pausado", timeLeft(pausedMs)],
+          [
+            "Al reanudar",
+            "el pago vuelve a fluir y termina más tarde por el tiempo pausado",
+          ],
+        ],
+        note: "El trabajador no pierde nada: el tiempo pausado se suma al final del pago.",
+      });
+      if (!ok) return;
+      step("firmando en tu wallet");
+      const tx = await signAndSubmit(built);
+      step("esperando confirmación en la cadena");
+      await waitForTx(session.provider, tx);
+      note(
+        "mine",
+        `Reanudaste el pago a ${meta?.worker ?? nameOf(d.recipient)}: volvió a fluir`,
+        tx,
+      );
+    });
+
   const title = isRecipient
     ? (meta?.company ?? nameOf(d.sender))
     : (meta?.worker ?? nameOf(d.recipient));
@@ -5073,7 +5472,7 @@ function StreamCard({
       : isSender
         ? "trabajador"
         : `pagado por ${meta?.company ?? nameOf(d.sender)}`);
-  const pivot = now < d.start ? d.start : d.end;
+  const pivot = now < d.start ? d.start : effectiveEnd;
   const pivotDate = new Date(pivot);
   const sameDay = pivotDate.toDateString() === new Date(now).toDateString();
   const day = pivotDate.toLocaleDateString("es-AR", {
@@ -5124,7 +5523,7 @@ function StreamCard({
         </div>
         <div
           className={`pay-end${endingSoon ? " ending-soon" : ""}`}
-          title={timeLeft(d.end - now)}
+          title={timeLeft(effectiveEnd - now)}
         >
           <Icon name="cal" size={22} />
           <div>
@@ -5172,6 +5571,20 @@ function StreamCard({
             Cancelar pago
           </button>
         )}
+        {isSender && !done && session?.caudal.supportsPause && (
+          <button
+            className="btn-text"
+            disabled={disabled}
+            onClick={isPaused ? resume : pause}
+            title={
+              isPaused
+                ? "Vuelve a fluir desde donde quedó; el final se corre por el tiempo pausado."
+                : "Congela el reloj. El trabajador conserva lo devengado y puede cobrarlo."
+            }
+          >
+            {isPaused ? "Reanudar" : "Pausar"}
+          </button>
+        )}
         <span className="grow" />
         {!isSender && !isRecipient && (
           <small
@@ -5213,12 +5626,12 @@ function StreamCard({
           <div>
             <dt>Empieza / termina</dt>
             <dd>
-              {when(d.start)} → {when(d.end)}
+              {dateTime(d.start)} → {dateTime(effectiveEnd)}
             </dd>
           </div>
           <div>
             <dt>Queda</dt>
-            <dd>{done ? "nada: ya fluyó todo" : timeLeft(d.end - now)}</dd>
+            <dd>{done ? "nada: ya fluyó todo" : timeLeft(effectiveEnd - now)}</dd>
           </div>
           <div>
             <dt>Trabajador</dt>

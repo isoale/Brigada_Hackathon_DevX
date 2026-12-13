@@ -24,6 +24,8 @@ import {
   ProtocolSettings,
 } from "../../off-chain/src/index.ts";
 import { bootDemo, type DemoChain, sampleStreams, sampleTxs } from "./demo";
+import { type Lang, translate } from "./i18n";
+import { decimalSeparator, formatLocale } from "./lib/locale";
 import {
   DEMO_ON_DEMAND as DEMO_ON_DEMAND_BASE,
   deploymentFor,
@@ -221,17 +223,17 @@ export async function loadDevAdmin(): Promise<string[] | null> {
   }
 }
 
-/** Number in Argentine format (1.234,56). */
+/** Número con el formato del idioma activo (1.234,56 o 1,234.56). */
 export function num(n: number, decimals = 2): string {
-  return n.toLocaleString("es-AR", {
+  return n.toLocaleString(formatLocale(), {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
 }
 
-/** A fee in basis points as a percentage, es-AR ("0,3 %"). */
+/** Una comisión en puntos base como porcentaje ("0,3 %" / "0.3 %"). */
 export function pct(bps: number): string {
-  return `${(bps / 100).toLocaleString("es-AR", { maximumFractionDigits: 2 })} %`;
+  return `${(bps / 100).toLocaleString(formatLocale(), { maximumFractionDigits: 2 })} %`;
 }
 
 export async function demoWallet(
@@ -434,27 +436,28 @@ export async function verifyProof(
 }
 
 /** Turn what a wallet or provider threw into a sentence a user can act on. */
-export function friendlyError(e: unknown): string {
+export function friendlyError(e: unknown, lang: Lang = "es"): string {
+  const t = (text: string) => translate(text, lang);
   const raw = String(
     (e as Error)?.message ?? (e as { info?: string })?.info ?? e,
   );
   if (raw.startsWith("WRONG_NETWORK: ")) return raw.slice(15);
   if (/No UTxOs found in wallet|collateral/i.test(raw))
     return NETWORK === "devnet"
-      ? "Tu billetera no tiene ADA todavía. Tocá «+ Fondear» arriba a la derecha y probá de nuevo."
-      : "Tu billetera no tiene ADA. Cargale ADA de prueba desde el faucet de preprod.";
+      ? t("Tu billetera no tiene ADA todavía. Tocá «+ Fondear» arriba a la derecha y probá de nuevo.")
+      : t("Tu billetera no tiene ADA. Cargale ADA de prueba desde el faucet de preprod.");
   if (/insufficient|not enough|UTxO Balance/i.test(raw))
-    return "Saldo insuficiente: el monto más la comisión, el depósito y el fee de red superan lo que tenés.";
+    return t("Saldo insuficiente: el monto más la comisión, el depósito y el fee de red superan lo que tenés.");
   if (/paused/i.test(raw))
-    return "El protocolo está en pausa: por ahora no se pueden abrir streams nuevos (cobrar y cancelar siguen funcionando).";
+    return t("El protocolo está en pausa: por ahora no se pueden abrir streams nuevos (cobrar y cancelar siguen funcionando).");
   if (/declined|rejected by user|user canceled/i.test(raw))
-    return "Cancelaste la firma en la billetera.";
+    return t("Cancelaste la firma en la billetera.");
   if (/bech32|invalid address|Invalid.*address/i.test(raw))
-    return "La dirección del trabajador no es válida.";
+    return t("La dirección del trabajador no es válida.");
   if (/Settings UTxO not found/i.test(raw))
-    return "No encuentro el protocolo en esta red. ¿Se reinició el devnet? Corré settings-init de nuevo.";
+    return t("No encuentro el protocolo en esta red. ¿Se reinició el devnet? Corré settings-init de nuevo.");
   if (/Network Error|ECONNREFUSED|Failed to fetch/i.test(raw))
-    return "No hay conexión con la red. ¿Está corriendo `just devnet`?";
+    return t("No hay conexión con la red. ¿Está corriendo `just devnet`?");
   return raw.length > 260 ? `${raw.slice(0, 260)}…` : raw;
 }
 
@@ -607,8 +610,31 @@ export function formatAda(lovelace: bigint, decimals = 6): string {
     .toString()
     .padStart(6, "0")
     .slice(0, decimals);
-  return `${negative ? "-" : ""}${whole.toLocaleString("es-AR")}${decimals > 0 ? `,${frac}` : ""}`;
+  return `${negative ? "-" : ""}${whole.toLocaleString(formatLocale())}${decimals > 0 ? `${decimalSeparator()}${frac}` : ""}`;
 }
+
+/** Fecha y hora completas en el locale activo (24 h). */
+export const dateTime = (ms: number): string =>
+  new Date(ms).toLocaleString(formatLocale(), { hour12: false });
+
+/** Hora sola en el locale activo (24 h). */
+export const timeOf = (ms: number): string =>
+  new Date(ms).toLocaleTimeString(formatLocale(), { hour12: false });
+
+/** Día y mes cortos ("12 dic" / "Dec 12"). */
+export const dayMonth = (ms: number): string =>
+  new Date(ms).toLocaleDateString(formatLocale(), {
+    day: "numeric",
+    month: "short",
+  });
+
+/** Hora corta de una fecha (hh:mm, 24 h). */
+export const hourMinute = (ms: number): string =>
+  new Date(ms).toLocaleTimeString(formatLocale(), {
+    hour12: false,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 export function shortAddr(address: string): string {
   return address.length > 24

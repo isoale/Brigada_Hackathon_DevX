@@ -1,10 +1,14 @@
 import { useEffect, useState, type ComponentType } from "react";
 
+import { translate, type Lang } from "../i18n";
+import { LangProvider } from "../i18n-react";
+
 type View = "app" | "pasaporte" | "unirme";
 
 /**
  * Entrada de las islas React de la app. `view` reemplaza el viejo router por
- * hash: Astro ya resolvió la ruta antes de montar el componente.
+ * hash: Astro ya resolvió la ruta antes de montar el componente. `lang` viene
+ * de la ruta (`/app` en español, `/en/app` en inglés).
  *
  * El import de `App`/`caudal` es dinámico a propósito. Astro evalúa el grafo
  * de imports de las islas durante el SSR de desarrollo; si Mesh (CJS/WASM)
@@ -12,7 +16,13 @@ type View = "app" | "pasaporte" | "unirme";
  * servidor solo ve React y Mesh se carga en el navegador, que es lo que
  * necesita.
  */
-export default function AppPage({ view = "app" }: { view?: View }) {
+export default function AppPage({
+  view = "app",
+  lang = "es",
+}: {
+  view?: View;
+  lang?: Lang;
+}) {
   const [App, setApp] = useState<ComponentType<{ view?: View }> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,11 +52,15 @@ export default function AppPage({ view = "app" }: { view?: View }) {
     return (
       <div className="demo-boot">
         <b>Caudal</b>
-        <span>{error ?? "Abriendo la app…"}</span>
+        <span>{error ?? translate("Abriendo la app…", lang)}</span>
         {!error && <span className="spinner" aria-hidden="true" />}
       </div>
     );
   }
 
-  return <App view={view} />;
+  return (
+    <LangProvider lang={lang}>
+      <App view={view} />
+    </LangProvider>
+  );
 }
