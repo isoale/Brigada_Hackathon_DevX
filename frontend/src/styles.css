@@ -4675,3 +4675,34 @@ html.is-locked {
     filter: none;
   }
 }
+
+/* --- Phones: comfortable tap targets ----------------------------------------
+   Inline links and small buttons stay text-sized on desktop; on touch screens
+   they get at least ~36 px of height so a thumb can hit them. */
+@media (max-width: 640px) {
+  .btn-link,
+  .btn-ghost.small {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .btn-ghost.small {
+    min-width: 36px;
+    justify-content: center;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 20px;
+    height: 20px;
+    min-height: 20px;
+  }
+  .pr-invite,
+  .pr-live {
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .feebox dd small {
+    display: block;
+  }
+}
