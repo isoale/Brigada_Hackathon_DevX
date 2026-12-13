@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { config as loadDotenv } from "dotenv";
 import {
-  type BuiltTx, guard, MeshWallet, mConStr0, mConStr1, mint, output, type PartEntry,
+  type BuiltTx, guard, MeshWallet, mConStr0, mConStr1, mConStr2, mConStr3, mint, output, type PartEntry,
   referenceInput, spend, TxBuilder, validity, YaciProvider,
 } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
@@ -79,7 +79,10 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 90):
         results.push({ ataque: name, resultado: "ACEPTADA ⚠️", detalle: b.txHash });
       } catch (e) {
         const msg = String((e as Error)?.message ?? e).replace(/\s+/g, " ").slice(0, 140);
-        results.push({ ataque: name, resultado: "rechazada ✅", detalle: msg });
+        // Un error de JS al ARMAR la tx no prueba nada sobre el contrato: la
+        // tx nunca llegó al nodo. Se marca como fallo del test.
+        const local = /Cannot convert|TypeError|is not a function|is not defined|undefined/.test(msg);
+        results.push({ ataque: name, resultado: local ? "NO PROBADA (error de armado) ❌" : "rechazada ✅", detalle: msg });
       }
     };
     const create = async (total: bigint, durMs: number) => {
@@ -93,6 +96,7 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 90):
     // Dos streams de 1000 ADA a 30 min.
     const s1 = await create(1_000_000_000n, 1_800_000);
     const s2 = await create(1_000_000_000n, 1_800_000);
+    const s3 = await create(1_000_000_000n, 1_800_000);
     await wait(8_000);
 
     // 1. Cobrar de más: el trabajador se lleva lo acumulado + 50 ADA.
@@ -206,7 +210,7 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 90):
       const id = streamTokenName(seed);
       const now = await chainTime(provider);
       const d = { sender: changeAddress, recipient: worker.address, assetPolicy: "", assetName: "", total: 100_000_000n,
-        start: now, end: now + 600_000, withdrawn: 0n, deposit: 3_000_000n };
+        start: now, end: now + 600_000, withdrawn: 0n, deposit: 3_000_000n, pausedSince: 0, pausedTotal: 0 };
       return builder.build([
         spend.pubKey({ utxo: seed }),
         mint.plutus({ script, redeemer: { data: mConStr0([mConStr0([seed.txHash, seed.outputIndex])]) }, assets: { [id]: 1n } }),
@@ -224,7 +228,7 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 90):
       const id = streamTokenName(seed);
       const now = await chainTime(provider);
       const d = { sender: changeAddress, recipient: worker.address, assetPolicy: "", assetName: "", total: 100_000_000n,
-        start: now, end: now + 600_000, withdrawn: 90_000_000n, deposit: 3_000_000n };
+        start: now, end: now + 600_000, withdrawn: 90_000_000n, deposit: 3_000_000n, pausedSince: 0, pausedTotal: 0 };
       return builder.build([
         spend.pubKey({ utxo: seed }),
         mint.plutus({ script, redeemer: { data: mConStr0([mConStr0([seed.txHash, seed.outputIndex])]) }, assets: { [id]: 1n } }),
@@ -243,7 +247,7 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 90):
       const id = streamTokenName(seed);
       const now = await chainTime(provider);
       const d = { sender: employer.address, recipient: attacker.address, assetPolicy: "", assetName: "", total: 10_000_000n,
-        start: now, end: now + 600_000, withdrawn: 0n, deposit: 3_000_000n };
+        start: now, end: now + 600_000, withdrawn: 0n, deposit: 3_000_000n, pausedSince: 0, pausedTotal: 0 };
       return builder.build([
         spend.pubKey({ utxo: seed }),
         mint.plutus({ script, redeemer: { data: mConStr0([mConStr0([seed.txHash, seed.outputIndex])]) }, assets: { [id]: 1n } }),
@@ -276,6 +280,73 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 90):
       mint.plutus({ script, redeemer: { data: mConStr1([]) }, assets: { ["00".repeat(32)]: 1n } }),
       output({ address: attacker.address, value: { lovelace: 2_000_000n, [E.policyId + "00".repeat(32)]: 1n } }),
     ], { payer: attacker.wallet }));
+
+    // --- v2: pausa / reanudación por pago.
+    const lovOf = (st: Stream) => BigInt(st.utxo.output.amount.find((a) => a.unit === "lovelace")!.quantity);
+    const stateChange = async (st: Stream, red: 2 | 3, next: Stream["datum"], who: { wallet: MeshWallet; address: string },
+      from: number, until: number, value?: Record<string, bigint>) => builder.build([
+        spend.plutus({ utxo: st.utxo, script, redeemer: { data: red === 2 ? mConStr2([]) : mConStr3([]) } }),
+        output({ address: E.scriptAddress, value: value ?? { lovelace: lovOf(st), [E.policyId + st.id]: 1n },
+          datum: { type: "inline", data: streamDatumData(next) } }),
+        validity({ from, until }),
+        guard.pubKey({ address: who.address }),
+      ], { payer: who.wallet });
+    await attack("Pause: el trabajador pausa el pago", async () => {
+      const at = await chainTime(provider);
+      return stateChange(s1, 2, { ...s1.datum, pausedSince: at + 120_000 }, worker, at, at + 120_000);
+    });
+    await attack("Pause: la empresa pausa y saca 100 ADA del contrato", async () => {
+      const at = await chainTime(provider);
+      return stateChange(s1, 2, { ...s1.datum, pausedSince: at + 120_000 }, employer, at, at + 120_000,
+        { lovelace: lovOf(s1) - 100_000_000n, [E.policyId + s1.id]: 1n });
+    });
+    await attack("Pause: la empresa pausa y cambia el destinatario", async () => {
+      const at = await chainTime(provider);
+      return stateChange(s1, 2, { ...s1.datum, recipient: attacker.address, pausedSince: at + 120_000 }, employer, at, at + 120_000);
+    });
+    await attack("Pause: la empresa antedata la pausa 5 min (borra tiempo trabajado)", async () => {
+      const at = await chainTime(provider);
+      return stateChange(s1, 2, { ...s1.datum, pausedSince: at - 300_000 }, employer, at, at + 120_000);
+    });
+    await attack("Resume: reanudar un pago que no está pausado", async () => {
+      const at = await chainTime(provider);
+      return stateChange(s1, 3, { ...s1.datum, pausedTotal: 600_000 }, employer, at, at + 120_000);
+    });
+    // Pausa legítima de s3 (control) y ataques sobre el pago pausado.
+    const p = await E.pause(s3);
+    await submitOk(p);
+    const s3p = (await poll(() => E.getStream(s3.id), (x) => (x?.datum.pausedSince ?? 0) > 0))!;
+    results.push({ ataque: "CONTROL: pausa legítima", resultado: "aceptada ✅", detalle: `paused_since ${s3p.datum.pausedSince}` });
+    await attack("Pause: pausar dos veces", async () => {
+      const at = await chainTime(provider);
+      return stateChange(s3p, 2, { ...s3p.datum, pausedSince: at + 120_000 }, employer, at, at + 120_000);
+    });
+    await attack("Resume: el trabajador reanuda", async () => {
+      const at = Math.max(await chainTime(provider), s3p.datum.pausedSince);
+      return stateChange(s3p, 3, { ...s3p.datum, pausedSince: 0, pausedTotal: s3p.datum.pausedTotal + (at - s3p.datum.pausedSince) }, worker, at, at + 120_000);
+    });
+    await attack("Resume: la empresa infla la pausa 1 h (le roba tiempo al trabajador)", async () => {
+      const at = Math.max(await chainTime(provider), s3p.datum.pausedSince);
+      return stateChange(s3p, 3, { ...s3p.datum, pausedSince: 0, pausedTotal: s3p.datum.pausedTotal + (at - s3p.datum.pausedSince) + 3_600_000 }, employer, at, at + 120_000);
+    });
+    await attack("Resume: fechar la reanudación 10 min en el futuro", async () => {
+      const at = Math.max(await chainTime(provider), s3p.datum.pausedSince) + 600_000;
+      return stateChange(s3p, 3, { ...s3p.datum, pausedSince: 0, pausedTotal: s3p.datum.pausedTotal + (at - s3p.datum.pausedSince) }, employer, at, at + 120_000);
+    });
+    await attack("Claim en pausa: cobrar como si no estuviera pausado (+1 h)", async () => {
+      const at = await chainTime(provider);
+      const nw = accrued(s3p.datum.total, s3p.datum.start, s3p.datum.end, at + 3_600_000);
+      return builder.build([
+        spend.plutus({ utxo: s3p.utxo, script, redeemer: { data: mConStr0([]) } }),
+        output({ address: E.scriptAddress, value: { lovelace: lovOf(s3p) - (nw - s3p.datum.withdrawn), [E.policyId + s3p.id]: 1n },
+          datum: { type: "inline", data: streamDatumData({ ...s3p.datum, withdrawn: nw }) } }),
+        validity({ from: at, until: at + 120_000 }),
+        guard.pubKey({ address: worker.address }),
+      ], { payer: worker.wallet });
+    });
+    const s3after = (await E.getStream(s3.id))!;
+    expect(s3after.datum.pausedSince).toBe(s3p.datum.pausedSince);
+    expect(s3after.datum.pausedTotal).toBe(0);
 
     // Estado intacto tras los ataques.
     const after1 = await E.getStream(s1.id), after2 = await E.getStream(s2.id);
@@ -314,6 +385,6 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 90):
     console.log("\n| Ataque | Resultado | Detalle |\n|---|---|---|\n" +
       results.map((r) => `| ${r.ataque} | ${r.resultado} | ${r.detalle.replace(/\|/g, "/")} |`).join("\n"));
     void creationFee;
-    expect(results.filter((r) => r.resultado.startsWith("ACEPTADA"))).toEqual([]);
+    expect(results.filter((r) => r.resultado.startsWith("ACEPTADA") || r.resultado.startsWith("NO PROBADA"))).toEqual([]);
   }, 1_800_000);
 });

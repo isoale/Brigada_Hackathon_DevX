@@ -721,6 +721,8 @@ export const EN: Record<string, string> = {
     "Pausing only stops new payments: what was earned can always be collected. The fee has a fixed cap in the contract.",
   "Aplicando cambio": "Applying change",
   "Reanudando": "Resuming",
+  "La pausa recién queda firme a las {time}: podés reanudar desde ese momento.":
+    "The pause takes effect at {time}: you can resume from then on.",
   "Pausando": "Pausing",
   "Cambiando fee": "Changing fee",
 
