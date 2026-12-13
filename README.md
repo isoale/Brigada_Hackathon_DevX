@@ -168,7 +168,7 @@ npx tsx src/cli.ts stream cancel <id>                           # empresa
 
 ```bash
 just build   # Aiken → blueprint, librería off-chain, bundle del frontend
-just test    # 138 tests Aiken + 41 tests TS + e2e y 15 ataques reales en un devnet efímero
+just test    # 138 tests Aiken + 41 tests TS + e2e y 25 ataques reales en un devnet efímero
 cd frontend && npm test && npm run build && npm run e2e   # 24 unit + 3 de navegador (Playwright)
 ```
 
@@ -183,7 +183,7 @@ comisión, tope `max_fee_bps`, valores mal formados). En total:
 | Validador Caudal (Aiken): 19 `audit_*` y 8 `redteam_*` de las revisiones de seguridad, 8 `prop_*` de propiedades con fuzz, 5 `doublesat_*`, 33 `st_*` de stress/adversariales (streams aleatorios, datums manipulados, Settings falsos), 13 de pausa/reanudación por pago (v2) | 138 | `on-chain/validators/caudal.ak` |
 | Off-chain (armado de transacciones, historial, Settings, pasaporte de ingresos, propiedades con ~357.000 casos aleatorios) | 41 unit + 1 e2e + 1 de ataques en devnet (15 tx hostiles + carga) | `off-chain/src/*.test.ts` |
 | Frontend (nómina, asistencia, invitaciones, pegado desde Excel, montos de tokens nativos, CSV seguro) | 24 | `frontend/src/*.test.ts` |
-| Navegador, en la demo simulada (Playwright): pegar el equipo, firmar y verificar un pasaporte, detectar uno adulterado | 3 | `frontend/e2e/*.spec.ts` |
+| Navegador, en la demo simulada (Playwright): pegar el equipo, firmar y verificar un pasaporte, detectar uno adulterado; guía pública en español e inglés | 5 | `frontend/e2e/*.spec.ts` |
 
 El CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) corre todo en
 cada push, incluido el e2e en un devnet Yaci **local** dentro del runner: no

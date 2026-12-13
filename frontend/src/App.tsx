@@ -39,6 +39,7 @@ import {
   type DemoRole,
   ensureDemoMnemonic,
   formatAda,
+  formatAdaExact,
   friendlyError,
   isValidAddress,
   loadContacts,
@@ -5149,7 +5150,7 @@ function CreateStream({
           [
             t("Monto que fluye"),
             isAda
-              ? `${formatAda(total, 2)} ADA`
+              ? `${formatAdaExact(total)} ADA`
               : `${fa(total, dec)} ${assetUnit} (${total} unidades base, ${dec} decimales)`,
           ],
           [t("Empieza"), dateTime(start)],
@@ -5166,12 +5167,12 @@ function CreateStream({
               : t("Comisión del protocolo ({fee})", {
                   fee: pct(config.feeBps),
                 }),
-            `${fa(fee, isAda ? 2 : dec)} ${assetUnit}${isAda ? effectiveFeeNote(fee, total, config.feeBps, lang) : ""}`,
+            `${isAda ? formatAdaExact(fee) : fa(fee, dec)} ${assetUnit}${isAda ? effectiveFeeNote(fee, total, config.feeBps, lang) : ""}`,
           ],
           [
             t("Depósito reembolsable"),
             t("{amount} ADA (vuelve cuando el pago se cierra)", {
-              amount: formatAda(deposit, 2),
+              amount: formatAdaExact(deposit),
             }),
           ],
           [
@@ -5180,14 +5181,14 @@ function CreateStream({
               <b key="t">
                 {netFee === null
                   ? t("{amount} ADA + costo de red", {
-                      amount: formatAda(total + fee + deposit, 2),
+                      amount: formatAdaExact(total + fee + deposit),
                     })
-                  : `${formatAda(total + fee + deposit + netFee, 2)} ADA`}
+                  : `${formatAdaExact(total + fee + deposit + netFee)} ADA`}
               </b>
             ) : (
               <b key="t">
                 {fa(total + fee, dec)} {assetUnit} +{" "}
-                {formatAda(deposit + (netFee ?? 0n), 2)} ADA
+                {formatAdaExact(deposit + (netFee ?? 0n))} ADA
               </b>
             ),
           ],
@@ -5437,8 +5438,8 @@ function CreateStream({
             <dd>
               ≈{" "}
               {isAda
-                ? `${formatAda(total + fee + deposit, 2)} ADA`
-                : `${fa(total + fee, dec)} ${assetUnit} + ${formatAda(deposit, 2)} ADA`}
+                ? `${formatAdaExact(total + fee + deposit)} ADA`
+                : `${fa(total + fee, dec)} ${assetUnit} + ${formatAdaExact(deposit)} ADA`}
             </dd>
           </div>
         </dl>

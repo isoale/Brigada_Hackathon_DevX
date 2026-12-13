@@ -79,12 +79,16 @@ forma de robar fondos. Sus 4 hallazgos están corregidos, con pruebas
   la comisión, los IDs de pago y los datums) y 24 del frontend.
 - Un recorrido completo en un devnet Yaci que levanta y baja `just test`.
 - **Ataques reales en el devnet** (`off-chain/src/attack.integration.test.ts`):
-  15 transacciones hostiles firmadas y enviadas al nodo, todas rechazadas:
+  25 transacciones hostiles firmadas y enviadas al nodo, todas rechazadas:
   cobrar de más, cobrar "el futuro", un extraño que cobra o cancela con su
   propia firma, cancelar pagando de menos, cancelar 2 pagos con un solo
   desembolso (doble satisfacción), cancelar sin quemar el NFT, crear sin pagar
   la comisión, crear un pago "prepago" o a nombre de otra empresa, gastar un
-  UTxO falso sin NFT y acuñar un NFT falso. Después, un cobro y una
+  UTxO falso sin NFT y acuñar un NFT falso. Del contrato v2 (pausa por pago),
+  10 más: el trabajador pausa o reanuda, pausar sacando fondos o cambiando el
+  destinatario, antedatar la pausa, pausar dos veces, reanudar sin pausa,
+  inflar el tiempo pausado, fechar la reanudación en el futuro y cobrar en
+  pausa como si no lo estuviera. Después, un cobro y una
   cancelación legítimos funcionan y se crean y cobran 10 pagos seguidos.
 - Fuzz intensivo (13-dic): las 8 propiedades con 20.000 casos cada una y las
   12 propiedades `st_*` con 5.000 cada una (220.000 casos), sin fallas.
@@ -104,6 +108,21 @@ forma de robar fondos. Sus 4 hallazgos están corregidos, con pruebas
   (clickjacking), `nosniff`, `Referrer-Policy` y `Permissions-Policy`.
 - Los pagos en tokens nativos muestran el nombre del token, su policy completa
   y el monto con los decimales que indica quien paga, antes de firmar.
+- En la revisión antes de firmar, el total suma exacto sus partes (monto,
+  comisión, depósito y costo de red, hasta el último lovelace).
+
+### Dependencias del frontend (npm audit)
+
+`npm audit --omit=dev` en `frontend/` reporta **4 vulnerabilidades moderadas**
+(ninguna alta ni crítica), todas en la misma cadena:
+`astro → svgo → css-select → css-what` (GHSA-4x64-245j-54h4,
+GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). Son del optimizador de SVG que
+Astro usa **al compilar**: el sitio publicado es HTML/JS estático y no procesa
+CSS ni SVG que mande un usuario, así que no hay forma de explotarlas desde la
+web. El arreglo que propone npm (`npm audit fix --force`) cambia la versión de
+Astro y puede romper el build, por eso no lo aplicamos antes del cierre. El CI
+corre `npm audit --audit-level=high` y falla ante cualquier vulnerabilidad alta
+o crítica. El off-chain no tiene vulnerabilidades altas ni críticas.
 
 ## Límites conocidos
 

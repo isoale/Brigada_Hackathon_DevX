@@ -1,13 +1,13 @@
 # Evidencia de pruebas
 
-> **Actualización contrato v2 (pausa por pago, 13-dic):** en `main` 8fd660b
-> el CI está verde (test, e2e, security). Corrida local: 138 tests Aiken
-> (0 errores), 41 tests off-chain + 2 de devnet, 24 del frontend. Fuzz extra de
-> pausa/reanudación: 3 propiedades × 5.000 casos (15.000 checks, 0 fallas):
-> el saldo queda congelado y acotado durante la pausa, es continuo al
-> reanudar, nunca supera lo que daría sin pausa y un cobro hecho en pausa
-> nunca traba los cobros posteriores. La salida detallada de abajo es de la
-> corrida anterior sobre a923071 (contrato v1).
+> **Contrato v2 (pausa por pago), punta final 13-dic:** CI verde en
+> [todas las corridas](https://github.com/isoale/Brigada_Hackathon_DevX/actions/workflows/ci.yml)
+> desde ed66489. Corrida local: 138 tests Aiken (2.613 checks, 0 errores),
+> 41 tests off-chain + 2 de devnet, 24 del frontend, 5 de navegador
+> (Playwright) y 25 ataques reales en devnet, todos rechazados (15 originales
+> + 10 de pausa/reanudación). Fuzz extra: 16.000 casos `prop_*` y 15.000 de
+> pausa/reanudación, 0 fallas. La salida detallada de abajo es de la corrida
+> anterior sobre a923071 (contrato v1).
 
 Salida real de las pruebas sobre el commit **a923071** (13-dic-2026), corridas
 contra un devnet Yaci local con `CARDANO_INIT_REQUIRE_DEVNET=1`: si el devnet
@@ -18,7 +18,7 @@ El CI de GitHub corre lo mismo en cada push:
 [checks de a923071](https://github.com/isoale/Brigada_Hackathon_DevX/commit/a923071/checks)
 · [todas las corridas](https://github.com/isoale/Brigada_Hackathon_DevX/actions/workflows/ci.yml).
 
-Resumen: 125 tests Aiken, 37 tests off-chain (con ~357.000 casos aleatorios),
+Resumen (corrida de a923071, contrato v1): 125 tests Aiken, 37 tests off-chain (con ~357.000 casos aleatorios),
 24 tests del frontend, e2e completo en devnet y 15 ataques reales en devnet,
 todos rechazados. El fuzz intensivo (220.000 casos) y el informe de stress
 están en [seguridad.md](seguridad.md#pruebas).

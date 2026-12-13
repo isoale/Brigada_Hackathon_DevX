@@ -35,7 +35,7 @@ jobs:
             off-chain/package-lock.json
             frontend/package-lock.json
 
-      - name: On-chain · aiken check (92 tests)
+      - name: On-chain · aiken check (138 tests)
         working-directory: on-chain
         run: aiken check
 

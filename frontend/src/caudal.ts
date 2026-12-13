@@ -621,6 +621,20 @@ export function formatAda(lovelace: bigint, decimals = 6): string {
   return `${negative ? "-" : ""}${whole.toLocaleString(formatLocale())}${decimals > 0 ? `${decimalSeparator()}${frac}` : ""}`;
 }
 
+/**
+ * ADA con toda la precisión que haga falta (hasta 6 decimales, mínimo
+ * `minDecimals`): para filas que se suman entre sí en una revisión, así el
+ * total coincide exacto con la suma de sus partes.
+ */
+export function formatAdaExact(lovelace: bigint, minDecimals = 2): string {
+  const frac = ((lovelace < 0n ? -lovelace : lovelace) % 1_000_000n)
+    .toString()
+    .padStart(6, "0");
+  let d = 6;
+  while (d > minDecimals && frac[d - 1] === "0") d--;
+  return formatAda(lovelace, d);
+}
+
 /** Fecha y hora completas en el locale activo (24 h). */
 export const dateTime = (ms: number): string =>
   new Date(ms).toLocaleString(formatLocale(), { hour12: false });
