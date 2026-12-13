@@ -150,6 +150,13 @@ const DAY_MS = 86_400_000;
 const REFRESH_MS = 5_000;
 const ADA = 1_000_000n;
 
+/** Etiqueta del activo streamed: "ADA" o el prefijo hex del token. */
+const unitLabel = (d: { assetPolicy: string; assetName: string }): string =>
+  d.assetPolicy === "" && d.assetName === ""
+    ? "ADA"
+    : (d.assetName || d.assetPolicy).slice(0, 8).toUpperCase() + "…";
+
+
 type EventKind =
   "deposit" | "claim" | "done" | "close" | "gov" | "mine" | "info";
 
@@ -4562,6 +4569,9 @@ function CreateStream({
   const [company, setCompany] = useState("");
   const [scheduled, setScheduled] = useState(false);
   const [startAt, setStartAt] = useState("");
+  const [assetPolicy, setAssetPolicy] = useState("");
+  const [assetName, setAssetName] = useState("");
+  const [showAsset, setShowAsset] = useState(false);
 
   const contact = book.find((c) => c.address === pick);
   const q = pick === "other" ? other.trim() : "";
@@ -4580,9 +4590,20 @@ function CreateStream({
     dur === "custom"
       ? Math.max(0, Number(length) || 0) * UNITS[unit]
       : Number(dur);
-  const fee = minFee(creationFee(total, config.feeBps));
+  const asset =
+    assetPolicy.trim() || assetName.trim()
+      ? { policy: assetPolicy.trim(), name: assetName.trim() }
+      : undefined;
+  const isAda = !asset;
+  const assetUnit = isAda
+    ? "ADA"
+    : unitLabel({ assetPolicy: asset!.policy, assetName: asset!.name });
+  const rawFee = creationFee(total, config.feeBps);
+  const fee = isAda ? minFee(rawFee) : rawFee;
   const deposit = BigInt(session.deployment.minDeposit);
-  const needed = total + fee + deposit + 2n * ADA; // + network fee and change headroom
+  // Para un token nativo, `total` y `fee` salen del token; solo el depósito y
+  // el costo de red son lovelace.
+  const needed = deposit + 2n * ADA + (isAda ? total + fee : 0n);
   const short = balance !== null && balance < needed;
   const perHour =
     durationMs > 0 ? (Number(total) / 1e6 / durationMs) * 3_600_000 : 0;
@@ -4614,6 +4635,7 @@ function CreateStream({
         total,
         start,
         end: start + durationMs,
+        asset,
       });
       const netFee = feeOf(built);
       step("revisá la operación");
@@ -4624,14 +4646,14 @@ function CreateStream({
         rows: [
           ["Para", name || "dirección sin nombre"],
           ["Dirección completa", fullAddr(resolved)],
-          ["Activo", "ADA"],
-          ["Monto que fluye", `${formatAda(total, 2)} ADA`],
+          ["Activo", assetUnit],
+          ["Monto que fluye", `${formatAda(total, 2)} ${assetUnit}`],
           ["Empieza", when(start)],
           ["Termina", when(start + durationMs)],
-          ["Ritmo", `${num(perHour, 4)} ADA por hora`],
+          ["Ritmo", `${num(perHour, 4)} ${assetUnit} por hora`],
           [
-            `Comisión del protocolo (${pct(config.feeBps)}, mín. 1 ADA)`,
-            `${formatAda(fee, 2)} ADA${effectiveFeeNote(fee, total, config.feeBps)}`,
+            `Comisión del protocolo (${pct(config.feeBps)}${isAda ? ", mín. 1 ADA" : ""})`,
+            `${formatAda(fee, 2)} ${assetUnit}${isAda ? effectiveFeeNote(fee, total, config.feeBps) : ""}`,
           ],
           [
             "Depósito reembolsable",
@@ -4639,11 +4661,18 @@ function CreateStream({
           ],
           [
             "Sale de tu billetera en total",
-            <b key="t">
-              {netFee === null
-                ? `${formatAda(total + fee + deposit, 2)} ADA + costo de red`
-                : `${formatAda(total + fee + deposit + netFee, 2)} ADA`}
-            </b>,
+            isAda ? (
+              <b key="t">
+                {netFee === null
+                  ? `${formatAda(total + fee + deposit, 2)} ADA + costo de red`
+                  : `${formatAda(total + fee + deposit + netFee, 2)} ADA`}
+              </b>
+            ) : (
+              <b key="t">
+                {formatAda(total + fee, 2)} {assetUnit} +{" "}
+                {formatAda(deposit + (netFee ?? 0n), 2)} ADA
+              </b>
+            ),
           ],
         ],
         note: "El trabajador va a poder cobrar lo ganado en cualquier momento. Vos podés cancelar: le pagás lo ganado hasta ese momento y te vuelve el resto.",
@@ -4666,7 +4695,7 @@ function CreateStream({
       await waitForTx(session.provider, tx);
       note(
         "mine",
-        `Abriste un pago de ${formatAda(total, 2)} ADA para ${name ?? shortAddr(resolved)}${concept.trim() ? ` (${concept.trim()})` : ""}`,
+        `Abriste un pago de ${formatAda(total, 2)} ${assetUnit} para ${name ?? shortAddr(resolved)}${concept.trim() ? ` (${concept.trim()})` : ""}`,
         tx,
       );
     });
@@ -4737,7 +4766,7 @@ function CreateStream({
               onChange={(e) => setAda(e.target.value)}
               inputMode="decimal"
             />
-            <span>ADA</span>
+            <span>{assetUnit}</span>
           </div>
         </label>
         <label>
@@ -4808,21 +4837,46 @@ function CreateStream({
           </>
         )}
 
+        <button
+          className="btn-link more"
+          onClick={() => setShowAsset((x) => !x)}
+        >
+          {showAsset ? "− Quitar activo" : "+ Pagar con un token (no ADA)"}
+        </button>
+        {showAsset && (
+          <>
+            <input
+              value={assetPolicy}
+              onChange={(e) => setAssetPolicy(e.target.value)}
+              placeholder="Policy ID del token (hex)"
+            />
+            <input
+              value={assetName}
+              onChange={(e) => setAssetName(e.target.value)}
+              placeholder="Nombre del token (hex, opcional)"
+            />
+            <p className="small muted">
+              Dejalo vacío para pagar en ADA. El depósito y el costo de red
+              siempre son ADA; el monto y la comisión son del token.
+            </p>
+          </>
+        )}
+
         <dl className="feebox">
           <div>
             <dt>
               <Icon name="play" size={16} /> Ritmo
             </dt>
-            <dd>{num(perHour, 4)} ADA/h</dd>
+            <dd>{num(perHour, 4)} {assetUnit}/h</dd>
           </div>
           <div>
             <dt>
-              <Icon name="info" size={16} /> Comisión ({pct(config.feeBps)},
-              mín. 1 ADA)
+              <Icon name="info" size={16} /> Comisión ({pct(config.feeBps)}
+              {isAda ? ", mín. 1 ADA" : ""})
             </dt>
             <dd>
-              {formatAda(fee, 2)} ADA
-              {total > 0n && (
+              {formatAda(fee, 2)} {assetUnit}
+              {isAda && total > 0n && (
                 <small className="muted">
                   {effectiveFeeNote(fee, total, config.feeBps)}
                 </small>
@@ -4837,7 +4891,11 @@ function CreateStream({
           </div>
           <div className="total">
             <dt>Sale de tu billetera</dt>
-            <dd>≈ {formatAda(total + fee + deposit, 2)} ADA</dd>
+            <dd>
+              ≈ {isAda
+                ? `${formatAda(total + fee + deposit, 2)} ADA`
+                : `${formatAda(total + fee, 2)} ${assetUnit} + ${formatAda(deposit, 2)} ADA`}
+            </dd>
           </div>
         </dl>
 
@@ -4928,18 +4986,18 @@ function StreamCard({
       step("revisá la operación");
       const ok = await reviewTx({
         title: final ? "Revisá tu último cobro" : "Revisá tu cobro",
-        confirm: `Firmar y cobrar ${formatAda(amount, 2)} ADA`,
+        confirm: `Firmar y cobrar ${formatAda(amount, 2)} ${unitLabel(d)}`,
         fee: netFee,
         rows: [
           ["De", meta?.company ?? nameOf(d.sender)],
           [
             "Disponible que cobrás ahora",
-            <b key="a">{formatAda(amount, 6)} ADA</b>,
+            <b key="a">{formatAda(amount, 6)} {unitLabel(d)}</b>,
           ],
-          ["Ya cobrado antes", `${formatAda(d.withdrawn, 2)} ADA`],
+          ["Ya cobrado antes", `${formatAda(d.withdrawn, 2)} ${unitLabel(d)}`],
           [
             "Todavía no devengado",
-            `${formatAda(d.total - d.withdrawn - amount, 2)} ADA`,
+            `${formatAda(d.total - d.withdrawn - amount, 2)} ${unitLabel(d)}`,
           ],
           [
             "Llega a tu billetera (menos el costo de red)",
@@ -4961,8 +5019,8 @@ function StreamCard({
       note(
         "mine",
         final
-          ? `Cobraste los últimos ${formatAda(amount, 2)} ADA: pago completado y cerrado. El depósito volvió a ${nameOf(d.sender)}`
-          : `Cobraste ${formatAda(amount, 2)} ADA de ${nameOf(d.sender)}`,
+          ? `Cobraste los últimos ${formatAda(amount, 2)} ${unitLabel(d)}: pago completado y cerrado. El depósito volvió a ${nameOf(d.sender)}`
+          : `Cobraste ${formatAda(amount, 2)} ${unitLabel(d)} de ${nameOf(d.sender)}`,
         tx,
       );
     });
@@ -4972,7 +5030,6 @@ function StreamCard({
       if (!session) return;
       step("armando la transacción");
       const { built, toRecipient } = await session.caudal.cancel(stream);
-      const back = d.total - d.withdrawn - toRecipient + d.deposit;
       step("revisá la operación");
       const ok = await reviewTx({
         title: "Revisá la cancelación",
@@ -4984,11 +5041,11 @@ function StreamCard({
           ["Dirección del trabajador", fullAddr(d.recipient)],
           [
             "Recibe lo ganado hasta ahora",
-            <b key="r">{formatAda(toRecipient, 4)} ADA</b>,
+            <b key="r">{formatAda(toRecipient, 4)} {unitLabel(d)}</b>,
           ],
           [
             "Vuelve a vos",
-            `${formatAda(back, 2)} ADA (incluye ${formatAda(d.deposit, 2)} de depósito)`,
+            `${formatAda(d.total - d.withdrawn - toRecipient, 2)} ${unitLabel(d)} + ${formatAda(d.deposit, 2)} ADA de depósito`,
           ],
         ],
         note: `Se paga lo ganado hasta que confirme la red (máx. ${TX_TTL_MS / 60_000} min), así que el trabajador puede recibir un poco más. No se puede deshacer.`,
@@ -5063,7 +5120,7 @@ function StreamCard({
         </div>
         <div className="pay-avail">
           <small>Disponible para cobrar</small>
-          <strong>{formatAda(available, 2)} ADA</strong>
+          <strong>{formatAda(available, 2)} {unitLabel(d)}</strong>
         </div>
         <div
           className={`pay-end${endingSoon ? " ending-soon" : ""}`}
@@ -5099,7 +5156,7 @@ function StreamCard({
           <i className="sw sw-future" /> Sin devengar{" "}
           <b>{formatAda(d.total - flowed, 2)}</b>
         </span>
-        <span className="muted">de {formatAda(d.total, 2)} ADA</span>
+        <span className="muted">de {formatAda(d.total, 2)} {unitLabel(d)}</span>
       </div>
       <div className="pay-foot">
         <button className="btn-outline" onClick={() => setOpen((o) => !o)}>
@@ -5151,7 +5208,7 @@ function StreamCard({
         <dl className="feebox pay-details">
           <div>
             <dt>Ritmo</dt>
-            <dd>{num(perHour, 4)} ADA/h</dd>
+            <dd>{num(perHour, 4)} {unitLabel(d)}/h</dd>
           </div>
           <div>
             <dt>Empieza / termina</dt>
