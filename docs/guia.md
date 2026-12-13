@@ -1,6 +1,6 @@
 # Guía de uso
 
-> **Guía pública para usuarios:** <https://hackamarcos-frontend.vercel.app/docs>
+> **Guía pública para usuarios:** <https://brigada-hackathon-dev-x.vercel.app/docs>
 > (inglés en </en/docs>). Explica, sin tecnicismos, cómo entrar, pagar, cobrar,
 > usar la nómina y resolver problemas. Este documento es la versión corta para
 > el repositorio.
@@ -9,8 +9,8 @@ Caudal tiene dos formas de probarse:
 
 | | Dónde | Qué necesitás |
 | --- | --- | --- |
-| **App real** | https://hackamarcos-frontend.vercel.app → «Abrir la app en Cardano Preprod» | Una wallet (Lace o Eternl) en **Preprod** con tADA de prueba |
-| **Demo simulada** | https://hackamarcos-frontend.vercel.app/?demo | Nada. Corre en tu navegador, sin blockchain |
+| **App real** | https://brigada-hackathon-dev-x.vercel.app → «Abrir la app en Cardano Preprod» | Una wallet (Lace o Eternl) en **Preprod** con tADA de prueba |
+| **Demo simulada** | https://brigada-hackathon-dev-x.vercel.app/?demo | Nada. Corre en tu navegador, sin blockchain |
 
 En las dos, tu identidad es tu wallet: no hay usuario ni contraseña, y la página
 nunca te pide la frase semilla.

@@ -66,8 +66,8 @@ La especificación completa, con invariantes y límites conocidos, está en
 [preguntas frecuentes](docs/faq.md) · [evidencia de pruebas](docs/test-evidence.md).
 
 **Guía pública para usuarios (sin tecnicismos):**
-<https://hackamarcos-frontend.vercel.app/docs> para español y
-<https://hackamarcos-frontend.vercel.app/en/docs> para inglés.
+<https://brigada-hackathon-dev-x.vercel.app/docs> para español y
+<https://brigada-hackathon-dev-x.vercel.app/en/docs> para inglés.
 
 ## Probarlo en tu PC (devnet local)
 
@@ -122,7 +122,7 @@ frases semilla en ninguna web:
    [faucet de Cardano](https://docs.cardano.org/cardano-testnets/tools/faucet)
    (Preprod). La cuenta Trabajador necesita unos 5 tADA para el costo de red al
    cobrar.
-3. **Crear.** Abrí https://hackamarcos-frontend.vercel.app → «Abrir la app en
+3. **Crear.** Abrí https://brigada-hackathon-dev-x.vercel.app → «Abrir la app en
    Cardano Preprod» → conectá la cuenta Empresa → «+ Crear pago»: pegá la
    dirección del Trabajador, 20 ADA, 1 hora. Revisá la pantalla previa (red,
    monto, destinatario, comisión, depósito y costo de red) y firmá. En ~20 s
@@ -136,7 +136,7 @@ frases semilla en ninguna web:
 6. **Verificar.** Cada paso tiene su transacción en
    [Cardanoscan Preprod](https://preprod.cardanoscan.io/address/addr_test1wql5n6a7rryrnu56qwca8yg7fxl4kawztec28ysm6se742sx2ghx7).
 
-Sin wallet: https://hackamarcos-frontend.vercel.app/?demo hace el mismo
+Sin wallet: https://brigada-hackathon-dev-x.vercel.app/?demo hace el mismo
 recorrido con billeteras demo, simulado en el navegador (sin blockchain).
 
 ### Prueba real en Preprod (12-dic-2026)
@@ -331,7 +331,7 @@ web (portada y app leen la dirección y la comisión de la cadena):
 | Clave admin (Settings) | Una sola clave, `36d3f5b7…37d605`, con time-lock de 24 h. **No es una multifirma** |
 | Launch de Settings (tx) | [`09c9655f…3cd76`](https://preprod.cardanoscan.io/transaction/09c9655f885b879d40ada68663d2aed772d77677aee777f14055b475d9e3cd76) |
 | Pago de ejemplo de 30 días, siempre activo en la portada (tx) | [`02673730…be7ff3`](https://preprod.cardanoscan.io/transaction/02673730c79ded88b5f4564b52839cd7b5335614ed763fa48bd38a93a3be7ff3) |
-| App desplegada | https://hackamarcos-frontend.vercel.app |
+| App desplegada | https://brigada-hackathon-dev-x.vercel.app |
 
 Settings no cambió: la versión corregida del contrato lee el mismo Settings y
 paga a la misma tesorería; solo cambió la dirección de los pagos.

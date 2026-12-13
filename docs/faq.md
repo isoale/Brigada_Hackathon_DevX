@@ -1,6 +1,6 @@
 # Preguntas frecuentes
 
-> **Versión web:** <https://hackamarcos-frontend.vercel.app/docs#problemas>
+> **Versión web:** <https://brigada-hackathon-dev-x.vercel.app/docs#problemas>
 > (inglés en </en/docs#problems>).
 
 **¿Qué es Caudal?**
@@ -35,7 +35,7 @@ que vuelven al cerrar el pago.
 
 **¿Necesito una cuenta?**
 No. Tu identidad es tu wallet (Lace o Eternl en Preprod). Sin wallet, probá la
-demo simulada: https://hackamarcos-frontend.vercel.app/?demo
+demo simulada: https://brigada-hackathon-dev-x.vercel.app/?demo
 
 **¿La página me pide la frase semilla?**
 Nunca. Todas las firmas las hace tu wallet.

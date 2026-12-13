@@ -94,7 +94,7 @@ const proxy = {
 export default defineConfig({
   integrations: [react()],
 
-  site: "https://hackamarcos-frontend.vercel.app",
+  site: "https://brigada-hackathon-dev-x.vercel.app",
 
   output: "static",
 
