@@ -29,6 +29,7 @@ import {
   SIM,
   type Wallet,
 } from "./caudal";
+import { downloadReceiptPdf } from "./lib/receipt";
 
 // Income passport (idea from Marcos Zinga's caudal-app): the worker signs,
 // with their own wallet, a summary of what they earned through Caudal. Anyone
@@ -90,6 +91,7 @@ export function PassportCard({
 }) {
   const [privateMode, setPrivateMode] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const build = (snapshotAt: number) =>
@@ -171,6 +173,25 @@ export function PassportCard({
           onClick={() => void sign()}
         >
           {busy ? "Esperando la firma…" : "Firmar y descargar"}
+        </button>
+        <button
+          className="btn-outline"
+          disabled={pdfBusy || preview.metrics.streams === 0}
+          onClick={() => {
+            setPdfBusy(true);
+            void downloadReceiptPdf(
+              preview.metrics,
+              address,
+              preview.snapshotAt,
+            )
+              .then(() => setDone("el recibo PDF"))
+              .catch((e: unknown) =>
+                setErr(e instanceof Error ? e.message : friendlyError(e)),
+              )
+              .finally(() => setPdfBusy(false));
+          }}
+        >
+          {pdfBusy ? "Generando…" : "Descargar recibo PDF"}
         </button>
         {preview.metrics.streams === 0 && (
           <span className="small muted">
