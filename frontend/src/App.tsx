@@ -21,6 +21,7 @@ import {
 } from "../../off-chain/src/index.ts";
 import { PassportCard, PassportVerifier } from "./Passport";
 import { CaudalLogo } from "./components/CaudalLogo";
+import { FiatLine } from "./components/Fiat";
 import { ThemeToggle } from "./components/ThemeToggle";
 import {
   availableCip30,
@@ -1843,6 +1844,9 @@ function PayrollPage({
                 <b>{formatAda(needed, 2)} ADA</b>
               </div>
             </div>
+            <div className="small">
+              <FiatLine lovelace={needed} />
+            </div>
             <p className="small muted">
               Cada pago fluye de corrido durante el período, y el monto ya
               contempla los días que trabaja cada uno: alguien de 3 días a 20
@@ -2928,6 +2932,9 @@ function Dashboard({
             <small className="muted">Disponible ahora</small>
             <div className="hero-amount">
               {formatAda(m.availableMine, 6)} <span>ADA</span>
+            </div>
+            <div className="small">
+              <FiatLine lovelace={m.availableMine} />
             </div>
             <small className="muted">
               {m.mineCount === 0
