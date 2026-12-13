@@ -279,6 +279,10 @@ if (root) {
           ? t.soon
           : dash,
     );
+    const proto = document.querySelector<HTMLElement>(
+      '[data-live-stat="proto"]',
+    );
+    if (proto) proto.classList.toggle("warn", Boolean(live?.paused));
 
     if (offlineNote) offlineNote.hidden = status !== "offline";
     if (pendingNote) {

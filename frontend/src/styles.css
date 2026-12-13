@@ -3852,7 +3852,12 @@ html[data-theme="light"] .lhero h1 {
   display: block;
   font-size: 20px;
   margin-top: 6px;
+  color: var(--primary);
   font-variant-numeric: tabular-nums;
+}
+
+.lstat b.warn {
+  color: var(--warn);
 }
 
 .lpending {
