@@ -1670,3 +1670,489 @@ test doublesat_cancel_payout_cannot_be_the_senders_refund() fail {
     Transaction { ..tx, outputs: [pay(sender_address(), d.deposit + d.total)] },
   )
 }
+
+// --- Stress / adversarial tests (13-dic) -----------------------------------------
+// Random streams (amounts up to 10^15, 1 ms to ~1.3 years, partial claims
+// already made), tampered continuation datums field by field, fake Settings,
+// mixed mint/burn and malformed creates. `st_ok_*` must be accepted; `st_def_*`
+// are `fail` tests: passing means the attack was rejected. Run with more cases:
+//   aiken check --max-success 5000 -m st_
+// The same attacks were replayed as real transactions on a Yaci devnet in
+// off-chain/src/attack.integration.test.ts.
+
+// --- Generadores ---------------------------------------------------------------
+
+/// Un stream aleatorio ya iniciado: (datum con `withdrawn` = lo acumulado en t0,
+/// now). Montos hasta 10^15, inicio hasta ~63 años, duración 1 ms a ~1,3 años.
+fn st_live_stream() -> Fuzzer<(StreamDatum, Int)> {
+  fuzz.map5(
+    fuzz.int_between(1, 1_000_000_000_000_000),
+    fuzz.int_between(0, 2_000_000_000_000),
+    fuzz.int_between(1, 40_000_000_000),
+    fuzz.int_between(0, 1_000_000),
+    fuzz.int_between(0, 1_000_000),
+    fn(total, start, dur, a, b) {
+      // t0 <= now, both in [start, end + dur/2]
+      let lo = if a <= b {
+        a
+      } else {
+        b
+      }
+      let hi = if a <= b {
+        b
+      } else {
+        a
+      }
+      let span = dur + dur / 2
+      let t0 = start + span * lo / 1_000_000
+      let now = start + span * hi / 1_000_000
+      let end = start + dur
+      let w = accrued(total, start, end, t0)
+      (StreamDatum { ..base_datum(), total, start, end, withdrawn: w }, now)
+    },
+  )
+}
+
+fn st_owed(d: StreamDatum, now: Int) -> Int {
+  accrued(d.total, d.start, d.end, now) - d.withdrawn
+}
+
+// --- Claim sobre streams aleatorios ------------------------------------------
+
+test st_ok_claim_random_stream_exact_accrual(c via st_live_stream()) {
+  let (d, now) = c
+  let to = accrued(d.total, d.start, d.end, now)
+  if to == d.withdrawn {
+    True
+  } else if to == d.total {
+    run_spend(d, Claim, final_claim_tx(d, now, d.deposit, -1))
+  } else {
+    run_spend(d, Claim, claim_tx(d, now, to, recipient_pkh))
+  }
+}
+
+test st_def_claim_random_stream_one_unit_more(c via st_live_stream()) fail {
+  let (d, now) = c
+  let to = accrued(d.total, d.start, d.end, now)
+  run_spend(d, Claim, claim_tx(d, now, to + 1, recipient_pkh))
+}
+
+test st_def_claim_random_stream_by_sender(c via st_live_stream()) fail {
+  let (d, now) = c
+  let to = accrued(d.total, d.start, d.end, now)
+  run_spend(d, Claim, claim_tx(d, now, to, sender_pkh))
+}
+
+test st_def_claim_random_stream_by_attacker(c via st_live_stream()) fail {
+  let (d, now) = c
+  let to = accrued(d.total, d.start, d.end, now)
+  run_spend(d, Claim, claim_tx(d, now, to, attacker_pkh))
+}
+
+// --- Cancel sobre streams aleatorios -----------------------------------------
+
+test st_ok_cancel_random_stream_pays_accrual(c via st_live_stream()) {
+  let (d, now) = c
+  let owed = st_owed(d, now)
+  let pay_r = if owed > 0 {
+    owed
+  } else {
+    0
+  }
+  run_spend(d, Cancel, cancel_tx(d, now - 1_000, now, pay_r, sender_pkh))
+}
+
+test st_def_cancel_random_stream_pays_one_less(c via st_live_stream()) fail {
+  let (d, now) = c
+  let owed = st_owed(d, now)
+  if owed <= 0 {
+    // nada que deber: caso vacuo, se descarta
+    fail
+  } else {
+    run_spend(d, Cancel, cancel_tx(d, now - 1_000, now, owed - 1, sender_pkh))
+  }
+}
+
+test st_def_cancel_random_stream_by_recipient(c via st_live_stream()) fail {
+  let (d, now) = c
+  let owed = st_owed(d, now)
+  let pay_r = if owed > 0 {
+    owed
+  } else {
+    0
+  }
+  run_spend(d, Cancel, cancel_tx(d, now - 1_000, now, pay_r, recipient_pkh))
+}
+
+test st_def_cancel_backdated_random(c via st_live_stream()) fail {
+  // El sender pone upper bound en el pasado (ledger lo rechaza) o paga según
+  // el lower bound: si el upper es posterior y se debía más, falla.
+  let (d, now) = c
+  let owed_later = st_owed(d, now + 3_600_000)
+  let owed_now = st_owed(d, now)
+  if owed_later <= owed_now || owed_now < 0 {
+    fail
+  } else {
+    run_spend(
+      d,
+      Cancel,
+      cancel_tx(d, now, now + 3_600_000, owed_now, sender_pkh),
+    )
+  }
+}
+
+// --- Manipulación del datum de continuación (fuzz por campo) -----------------
+
+fn st_tamper(d: StreamDatum, field: Int, k: Int) -> StreamDatum {
+  if field == 0 {
+    StreamDatum { ..d, total: d.total + k }
+  } else if field == 1 {
+    StreamDatum { ..d, start: d.start + k }
+  } else if field == 2 {
+    StreamDatum { ..d, end: d.end + k }
+  } else if field == 3 {
+    StreamDatum { ..d, deposit: d.deposit + k }
+  } else if field == 4 {
+    StreamDatum { ..d, withdrawn: d.withdrawn + k }
+  } else if field == 5 {
+    StreamDatum { ..d, recipient: key_address(attacker_pkh) }
+  } else if field == 6 {
+    StreamDatum { ..d, sender: key_address(attacker_pkh) }
+  } else {
+    StreamDatum { ..d, asset_name: "x" }
+  }
+}
+
+test st_def_claim_with_tampered_datum(
+  c via fuzz.tuple3(
+    fuzz.int_between(1_000_001, 1_999_999),
+    fuzz.int_between(0, 7),
+    fuzz.either(
+      fuzz.int_between(-1_000_000, -1),
+      fuzz.int_between(1, 1_000_000),
+    ),
+  ),
+) fail {
+  let (now, field, k) = c
+  let d = base_datum()
+  let to = accrued(d.total, d.start, d.end, now)
+  let good = StreamDatum { ..d, withdrawn: to }
+  let bad: Data = st_tamper(good, field, k)
+  let cont = Output { ..stream_utxo(good), datum: InlineDatum(bad) }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [stream_input(d)],
+    outputs: [cont, pay(recipient_address(), to)],
+    validity_range: interval.between(now, now + 60_000),
+    extra_signatories: [recipient_pkh],
+  }
+  run_spend(d, Claim, tx)
+}
+
+test st_def_claim_with_value_skimmed(
+  c via fuzz.both(
+    fuzz.int_between(1_000_001, 1_999_999),
+    fuzz.int_between(1, 1_000_000_000),
+  ),
+) fail {
+  // La continuación lleva el datum correcto pero le falta k lovelace extra.
+  let (now, k) = c
+  let d = base_datum()
+  let to = accrued(d.total, d.start, d.end, now)
+  let good = StreamDatum { ..d, withdrawn: to }
+  let u = stream_utxo(good)
+  let cont = Output {
+    ..u,
+    value: add(u.value, ada_policy_id, ada_asset_name, -k),
+  }
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [stream_input(d)],
+    outputs: [cont, pay(recipient_address(), to + k)],
+    validity_range: interval.between(now, now + 60_000),
+    extra_signatories: [recipient_pkh],
+  }
+  run_spend(d, Claim, tx)
+}
+
+// --- Create aleatorio ---------------------------------------------------------
+
+fn st_create_case() -> Fuzzer<StreamDatum> {
+  fuzz.map4(
+    fuzz.int_between(1, 1_000_000_000_000_000),
+    fuzz.int_between(0, 2_000_000_000_000),
+    fuzz.int_between(1, 40_000_000_000),
+    fuzz.int_between(2_000_000, 50_000_000),
+    fn(total, start, dur, deposit) {
+      StreamDatum { ..base_datum(), total, start, end: start + dur, deposit }
+    },
+  )
+}
+
+test st_ok_create_random_stream(d via st_create_case()) {
+  run_mint(Create { seed: seed_ref }, create_tx(d))
+}
+
+test st_def_create_random_fee_underpaid(d via st_create_case()) fail {
+  let tx = create_tx(d)
+  let tx2 = Transaction {
+    ..tx,
+    outputs: [
+      stream_utxo(d),
+      pay(treasury_address(), creation_fee(d.total, fee_bps) - 1),
+    ],
+  }
+  run_mint(Create { seed: seed_ref }, tx2)
+}
+
+test st_def_create_random_underfunded(
+  c via fuzz.both(st_create_case(), fuzz.int_between(1, 1_000_000)),
+) fail {
+  let (d, k) = c
+  let tx = create_tx(d)
+  let u = stream_utxo(d)
+  let short = Output {
+    ..u,
+    value: add(u.value, ada_policy_id, ada_asset_name, -k),
+  }
+  run_mint(
+    Create { seed: seed_ref },
+    Transaction {
+      ..tx,
+      outputs: [short, pay(treasury_address(), creation_fee(d.total, fee_bps))],
+    },
+  )
+}
+
+test st_def_create_random_withdrawn_preset(
+  c via fuzz.both(st_create_case(), fuzz.int_between(1, 1_000_000)),
+) fail {
+  let (d, w) = c
+  let d2 = StreamDatum { ..d, withdrawn: w }
+  run_mint(Create { seed: seed_ref }, create_tx(d2))
+}
+
+test st_def_create_random_deposit_below_min(
+  dep via fuzz.int_between(-1_000_000, 1_999_999),
+) fail {
+  let d = StreamDatum { ..base_datum(), deposit: dep }
+  run_mint(Create { seed: seed_ref }, create_tx(d))
+}
+
+test st_def_create_random_bad_interval(
+  c via fuzz.both(
+    fuzz.int_between(0, 2_000_000_000_000),
+    fuzz.int_between(0, 1_000_000),
+  ),
+) fail {
+  let (start, back) = c
+  let d = StreamDatum { ..base_datum(), start, end: start - back }
+  run_mint(Create { seed: seed_ref }, create_tx(d))
+}
+
+test st_def_create_random_nonpositive_total(
+  t via fuzz.int_between(-1_000_000_000, 0),
+) fail {
+  let d = StreamDatum { ..base_datum(), total: t }
+  run_mint(Create { seed: seed_ref }, create_tx(d))
+}
+
+// --- Unitarios adversariales nuevos ------------------------------------------
+
+test st_def_create_with_negative_fee_in_settings() fail {
+  let tx = create_tx(base_datum()) |> with_settings(False, -1)
+  run_mint(Create { seed: seed_ref }, tx)
+}
+
+test st_ok_create_with_fee_at_cap() {
+  let d = base_datum()
+  let tx = Transaction {
+    ..create_tx(d),
+    outputs: [
+      stream_utxo(d),
+      pay(treasury_address(), creation_fee(d.total, max_fee)),
+    ],
+  }
+    |> with_settings(False, max_fee)
+  run_mint(Create { seed: seed_ref }, tx)
+}
+
+test st_def_create_with_datum_hash_instead_of_inline() fail {
+  let d = base_datum()
+  let tx = create_tx(d)
+  let u = stream_utxo(d)
+  let hashed = Output { ..u, datum: transaction.DatumHash(#"00") }
+  run_mint(
+    Create { seed: seed_ref },
+    Transaction {
+      ..tx,
+      outputs: [hashed, pay(treasury_address(), creation_fee(d.total, fee_bps))],
+    },
+  )
+}
+
+test st_def_create_token_stream_fee_paid_in_ada() fail {
+  let usd = #"55555555555555555555555555555555555555555555555555555555"
+  let d = StreamDatum { ..base_datum(), asset_policy: usd, asset_name: "USD" }
+  let tx = create_tx(d)
+  run_mint(
+    Create { seed: seed_ref },
+    Transaction {
+      ..tx,
+      outputs: [stream_utxo(d), pay(treasury_address(), 1_000_000_000)],
+    },
+  )
+}
+
+test st_def_create_with_settings_as_spent_input_not_reference() fail {
+  // Settings presente como input gastado (no reference input): se ignora.
+  let tx = create_tx(base_datum())
+  run_mint(
+    Create { seed: seed_ref },
+    Transaction {
+      ..tx,
+      inputs: [mock_settings_input(False, fee_bps), ..tx.inputs],
+      reference_inputs: [],
+    },
+  )
+}
+
+test st_def_create_with_fake_settings_other_policy() fail {
+  // Un "Settings" falso con fee 0 bajo otra policy no sirve.
+  let fake = mock_settings_input(False, 0)
+  let fake_out = Output {
+    ..fake.output,
+    value: from_lovelace(2_000_000)
+      |> add(
+          #"66666666666666666666666666666666666666666666666666666666",
+          test_settings_token_name,
+          1,
+        ),
+  }
+  let d = base_datum()
+  run_mint(
+    Create { seed: seed_ref },
+    Transaction {
+      ..placeholder,
+      inputs: [wallet_input(5, sender_address(), 2_000_000_000)],
+      extra_signatories: [sender_pkh],
+      mint: from_asset(test_stream_hash, token(), 1),
+      outputs: [stream_utxo(d)],
+      reference_inputs: [Input { ..fake, output: fake_out }],
+    },
+  )
+}
+
+test st_def_create_and_claim_in_same_tx() fail {
+  // Combinar Create (mint +1) con un Claim de otro stream.
+  let d = base_datum()
+  let tx = claim_tx(d, 1_500_000, 500_000_000, recipient_pkh)
+  run_spend(
+    d,
+    Claim,
+    Transaction { ..tx, mint: from_asset(test_stream_hash, "other", 1) },
+  )
+}
+
+test st_def_close_redeemer_cannot_mint_alongside_burn() fail {
+  // Close con un -1 de un stream y un +1 de otro nombre (acuñar a escondidas).
+  run_mint(
+    Close,
+    Transaction {
+      ..placeholder,
+      mint: from_asset(test_stream_hash, token(), -1)
+        |> add(test_stream_hash, "forged", 1),
+    },
+  )
+}
+
+test st_def_close_redeemer_with_empty_mint() fail {
+  run_mint(Close, placeholder)
+}
+
+test st_def_cancel_token_stream_payout_in_ada() fail {
+  let usd = #"55555555555555555555555555555555555555555555555555555555"
+  let d = StreamDatum { ..base_datum(), asset_policy: usd, asset_name: "USD" }
+  // Debe 500_000_000 USD; paga 500 ADA en su lugar.
+  run_spend(
+    d,
+    Cancel,
+    cancel_tx(d, 1_499_000, 1_500_000, 500_000_000, sender_pkh),
+  )
+}
+
+test st_def_claim_final_deposit_to_attacker() fail {
+  let d = StreamDatum { ..base_datum(), withdrawn: 999_999_999 }
+  let tx = final_claim_tx(d, 9_000_000, d.deposit, -1)
+  run_spend(
+    d,
+    Claim,
+    Transaction {
+      ..tx,
+      outputs: [
+        pay(recipient_address(), 1),
+        pay_tagged(key_address(attacker_pkh), d.deposit),
+      ],
+    },
+  )
+}
+
+test st_def_claim_final_deposit_short_by_one() fail {
+  let d = StreamDatum { ..base_datum(), withdrawn: 999_999_999 }
+  run_spend(d, Claim, final_claim_tx(d, 9_000_000, d.deposit - 1, -1))
+}
+
+test st_def_claim_with_no_lower_bound() fail {
+  let d = base_datum()
+  let tx = claim_tx(d, 1_500_000, 500_000_000, recipient_pkh)
+  run_spend(
+    d,
+    Claim,
+    Transaction { ..tx, validity_range: interval.before(1_500_000) },
+  )
+}
+
+test st_def_spend_without_datum() fail {
+  stream.spend(
+    test_settings_policy,
+    test_settings_token_name,
+    treasury_address(),
+    max_fee,
+    min_dep,
+    None,
+    Claim,
+    mock_output_reference(0),
+    claim_tx(base_datum(), 1_500_000, 500_000_000, recipient_pkh),
+  )
+}
+
+test st_def_spend_with_two_nfts_in_utxo() fail {
+  // Un UTxO con 2 unidades del NFT (imposible de crear, pero se verifica I8).
+  let d = base_datum()
+  let tx = claim_tx(d, 1_500_000, 500_000_000, recipient_pkh)
+  let i = stream_input(d)
+  let o = i.output
+  let doubled = Output {
+    ..o,
+    value: add(o.value, test_stream_hash, token(), 1),
+  }
+  run_spend(
+    d,
+    Claim,
+    Transaction { ..tx, inputs: [Input { ..i, output: doubled }] },
+  )
+}
+
+test st_ok_sender_equals_recipient() {
+  // Sender = recipient (autopago): se permite y no rompe nada.
+  let d = StreamDatum { ..base_datum(), recipient: sender_address() }
+  let tx = claim_tx(d, 1_500_000, 500_000_000, sender_pkh)
+  let tx2 = Transaction {
+    ..tx,
+    outputs: [
+      stream_utxo(StreamDatum { ..d, withdrawn: 500_000_000 }),
+      pay(sender_address(), 500_000_000),
+    ],
+  }
+  run_spend(d, Claim, tx2)
+}

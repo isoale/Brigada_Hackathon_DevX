@@ -1,5 +1,5 @@
 # Caudal: tu sueldo fluye por segundo
-[![CI](https://github.com/isoale/hackaMarcos/actions/workflows/ci.yml/badge.svg)](https://github.com/isoale/hackaMarcos/actions/workflows/ci.yml)
+[![CI](https://github.com/isoale/Brigada_Hackathon_DevX/actions/workflows/ci.yml/badge.svg)](https://github.com/isoale/Brigada_Hackathon_DevX/actions/workflows/ci.yml)
 
 **Caudal** es payroll en streaming sobre Cardano. Un empleador deposita el sueldo
 una vez y ese dinero "fluye" al trabajador segundo a segundo. El trabajador cobra
@@ -45,8 +45,9 @@ Admin ──(propone + aplica)──▶ Settings: { pausa, comisión }   ◀─�
   con un **mínimo de 1 ADA** por pago (una salida de Cardano no puede llevar
   menos). En pagos chicos el mínimo pesa más: en uno de 20 ADA la comisión es
   1 ADA, un 5 % efectivo; en uno de 100 ADA, 1 %; recién desde ~334 ADA se
-  cobra el 0,30 %. La app muestra ese porcentaje efectivo antes de firmar. Más
-  un plan SaaS para empresas (panel, reportes, nómina multi-empleado).
+  cobra el 0,30 %. La app muestra ese porcentaje efectivo antes de firmar,
+  con ejemplos (1.000 ADA → 3 ADA; 100 ADA → 1 ADA por el mínimo). Ver
+  [Modelo de ingresos](#modelo-de-ingresos-qué-funciona-hoy-y-qué-es-hipótesis).
 
 - **Pasaporte de ingresos:** el trabajador firma con su wallet una constancia
   de lo que ganó con Caudal y la descarga como archivo. Cualquiera (un
@@ -163,8 +164,8 @@ npx tsx src/cli.ts stream cancel <id>                           # empresa
 
 ```bash
 just build   # Aiken → blueprint, librería off-chain, bundle del frontend
-just test    # 92 tests Aiken + 31 unit tests TS + e2e completo en un devnet efímero
-cd frontend && npm test && npm run build && npm run e2e   # 11 unit + 3 de navegador (Playwright)
+just test    # 125 tests Aiken + 37 tests TS + e2e y 15 ataques reales en un devnet efímero
+cd frontend && npm test && npm run build && npm run e2e   # 24 unit + 3 de navegador (Playwright)
 ```
 
 **Qué testeamos:** los tests son del validador propio de Caudal
@@ -175,9 +176,9 @@ comisión, tope `max_fee_bps`, valores mal formados). En total:
 
 | Suite | Cantidad | Dónde |
 | --- | --- | --- |
-| Validador Caudal (Aiken): 19 `audit_*` y 8 `redteam_*` de las revisiones de seguridad, 8 `prop_*` de propiedades con fuzz, 5 `doublesat_*` | 92 | `on-chain/validators/caudal.ak` |
-| Off-chain (armado de transacciones, historial, Settings, pasaporte de ingresos) | 31 unit + 1 e2e | `off-chain/src/*.test.ts` |
-| Frontend (nómina, asistencia, invitaciones, pegado desde Excel) | 11 | `frontend/src/*.test.ts` |
+| Validador Caudal (Aiken): 19 `audit_*` y 8 `redteam_*` de las revisiones de seguridad, 8 `prop_*` de propiedades con fuzz, 5 `doublesat_*`, 33 `st_*` de stress/adversariales (streams aleatorios, datums manipulados, Settings falsos) | 125 | `on-chain/validators/caudal.ak` |
+| Off-chain (armado de transacciones, historial, Settings, pasaporte de ingresos, propiedades con ~357.000 casos aleatorios) | 37 unit + 1 e2e + 1 de ataques en devnet (15 tx hostiles + carga) | `off-chain/src/*.test.ts` |
+| Frontend (nómina, asistencia, invitaciones, pegado desde Excel, montos de tokens nativos, CSV seguro) | 24 | `frontend/src/*.test.ts` |
 | Navegador, en la demo simulada (Playwright): pegar el equipo, firmar y verificar un pasaporte, detectar uno adulterado | 3 | `frontend/e2e/*.spec.ts` |
 
 El CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) corre todo en
@@ -211,6 +212,18 @@ cancelar + reembolso siempre suma el total. Detalle en
 
 La salida real de todas las pruebas, con el devnet obligatorio, está en
 [`docs/test-evidence.md`](docs/test-evidence.md).
+
+## Modelo de ingresos: qué funciona hoy y qué es hipótesis
+
+| Fuente | Estado | Detalle |
+| --- | --- | --- |
+| **1. Comisión por stream** | **Funciona hoy** (on-chain, en Preprod) | 0,30 % del monto al crear el pago, con mínimo de 1 ADA, a la tesorería. La valida el contrato (no se puede crear sin pagarla) y tiene un tope fijo de 1 % que ni el admin puede superar. Ejemplos: 1.000 ADA → 3 ADA (0,30 %); 100 ADA → 1 ADA (1 %, rige el mínimo); 20 ADA → 1 ADA (5 %). |
+| **2. Plan mensual para empresas** | **Hipótesis** (no implementado como cobro) | Suscripción con reportes, gestión de trabajadores (nómina, asistencia, invitaciones, CSV) y herramientas administrativas. Las herramientas ya existen en la app; lo que falta validar es que una empresa pague por ellas. Con plan mensual, la comisión por stream podría bajar para pagos chicos (donde hoy el mínimo de 1 ADA pesa más). |
+
+**Cliente inicial propuesto:** agencias y pequeñas empresas de servicios que
+pagan a contratistas por semana o por proyecto. **Validación pendiente:** no
+tenemos clientes todavía; el próximo paso es un piloto con 3 a 5 empresas para
+medir si usarían Caudal en lugar de una planilla y transferencias.
 
 ## Costos medidos
 
