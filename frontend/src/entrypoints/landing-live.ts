@@ -53,8 +53,6 @@ if (root) {
   const network = (root.dataset.network ?? "preprod") as NetworkName;
   const netHuman = root.dataset.netHuman ?? "Cardano Preprod";
   const netPretty = root.dataset.netPretty ?? "Preprod";
-  const explorer = root.dataset.explorer || null;
-  const appHref = root.dataset.appHref || "/app";
 
   const t = landingCopy(lang, {
     sim,
@@ -162,11 +160,6 @@ if (root) {
         </div>
         <span class="lclaim-fake" aria-hidden="true">${t.claimMock}</span>
       </div>
-      ${
-        explorer
-          ? `<p class="small lcard-x"><a class="link" href="${explorer}" target="_blank" rel="noreferrer">${t.viewTx}</a></p>`
-          : ""
-      }
       <p class="small muted lcard-foot">${sim ? t.footSim : t.footReal}</p>
     </div>`;
 
@@ -176,11 +169,6 @@ if (root) {
       <p class="small muted">${t.errBody}</p>
       <div class="row">
         <button class="btn-primary" data-live-retry-inline>${t.retry}</button>
-        ${
-          explorer
-            ? `<a class="link" href="${explorer}" target="_blank" rel="noreferrer">${t.explorer} ↗</a>`
-            : ""
-        }
       </div>
     </div>`;
 
@@ -191,7 +179,6 @@ if (root) {
         <span class="chip">${state === "offline" ? t.soon : sim ? t.simChip : t.liveChip}</span>
       </div>
       <p class="muted">${t.noneBody}</p>
-      <a href="${appHref}" class="btn-primary">${t.noneCta}</a>
     </div>`;
 
   const bindRetry = () => {
