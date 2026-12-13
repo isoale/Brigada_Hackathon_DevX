@@ -322,7 +322,7 @@ function Enter({ onEnter }: { onEnter: (a: Access) => void }) {
     <div className="enter-wrap">
       <main className="enter">
         <div className="enter-top">
-          <a href="#top" className="link">
+          <a href="/" className="link">
             ← Caudal
           </a>
           <NetBadge />
@@ -774,7 +774,7 @@ function JoinPage({
     <div className="enter-wrap">
       <main className="enter enter-public join">
         <header className="ep-top">
-          <a className="logo" href="#top" title="Volver a la portada">
+          <a className="logo" href="/" title="Volver a la portada">
             <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span className={`netpill net-${SIM ? "demo" : NETWORK}`}>
@@ -1934,7 +1934,7 @@ function Setup({ missingProvider }: { missingProvider: boolean }) {
       <div className="enter-wrap">
         <main className="enter">
           <div className="enter-top">
-            <a href="#top" className="link">
+            <a href="/" className="link">
               ← Caudal
             </a>
             <NetBadge />
@@ -1948,7 +1948,7 @@ function Setup({ missingProvider }: { missingProvider: boolean }) {
             wallet, crear pagos que fluyen por segundo y cobrarlos.
           </p>
           <div className="row">
-            <a className="btn-primary btn-a" href="#como">
+            <a className="btn-primary btn-a" href="/#como">
               Ver cómo funciona
             </a>
             <a
@@ -1996,7 +1996,7 @@ function Setup({ missingProvider }: { missingProvider: boolean }) {
 
 function Brand() {
   return (
-    <a className="brand" href="#top" title="Volver a la portada">
+    <a className="brand" href="/" title="Volver a la portada">
       <span className="dot" />
       <b>Caudal</b>
       <span className="muted">El sueldo se suelta segundo a segundo</span>
@@ -3021,7 +3021,7 @@ function Dashboard({
 
       {/* ------------------------------------------------------------ sidebar */}
       <aside className="sidenav">
-        <a className="logo" href="#top" title="Volver a la portada">
+        <a className="logo" href="/" title="Volver a la portada">
           <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
         </a>
         <div className="mode">
@@ -4015,7 +4015,7 @@ function EnterPublic({
     <div className="enter-wrap">
       <main className="enter enter-public">
         <header className="ep-top">
-          <a className="logo" href="#top" title="Volver a la portada">
+          <a className="logo" href="/" title="Volver a la portada">
             <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span
@@ -4208,7 +4208,7 @@ function EnterDemo({ onEnter }: { onEnter: (a: Access) => void }) {
     <div className="enter-wrap">
       <main className="enter enter-public">
         <header className="ep-top">
-          <a className="logo" href="#top" title="Volver a la portada">
+          <a className="logo" href="/" title="Volver a la portada">
             <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span

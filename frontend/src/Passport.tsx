@@ -273,7 +273,7 @@ export function PassportVerifier({
     <div className="enter-wrap">
       <main className="enter enter-public passport-page">
         <header className="ep-top">
-          <a className="logo" href="#top" title="Qué es Caudal">
+          <a className="logo" href="/" title="Qué es Caudal">
             <CaudalLogo markClassName="logo-mark" wordmarkClassName="logo-word" />
           </a>
           <span className={`netpill net-${SIM ? "demo" : NETWORK}`}>
@@ -369,7 +369,7 @@ export function PassportVerifier({
             </div>
           )}
           <p className="small">
-            <a className="btn-link" href="#top">
+            <a className="btn-link" href="/">
               ← Volver a Caudal
             </a>
           </p>
