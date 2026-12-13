@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { pubKeyAddress, resolveScriptHash, serializeAddressObj, serializeData } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./contract.js";
+import { caudalParamsFor, type CaudalDeployment } from "./deployment.js";
 import { settingsRefFor } from "./settings.js";
 import {
   accrued,
@@ -145,5 +149,21 @@ describe.runIf(hasBundledBlueprint())("Stream script", () => {
     expect(contract(v2).scriptVersion).toBe(2);
     expect(contract(v2).supportsPause).toBe(true);
     expect(contract(undefined).scriptVersion).toBe(2);
+  });
+
+  it("recognizes the deployed preprod v1 script", () => {
+    const path = fileURLToPath(
+      new URL("../../deployments/preprod.json", import.meta.url),
+    );
+    const deployment = JSON.parse(readFileSync(path, "utf8")) as CaudalDeployment;
+    const contract = new CaudalContract({
+      provider: {} as never,
+      network: "preprod",
+      wallet: {} as never,
+      params: caudalParamsFor(deployment, 0),
+    });
+    expect(contract.policyId).toBe(deployment.derived?.streamPolicyId);
+    expect(contract.scriptVersion).toBe(1);
+    expect(contract.supportsPause).toBe(false);
   });
 });
